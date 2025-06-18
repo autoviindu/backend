@@ -1,0 +1,22 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+
+class WarrantyAndAssistance extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'car_id',
+        'standard_vehicle_warranty',
+        'roadside_assistance',
+    ];
+
+    public function car()
+    {
+        return $this->belongsTo(NewCars::class, 'car_id');
+    }
+}

@@ -74,6 +74,5 @@ class User extends Authenticatable
     public function roles(): BelongsToMany
     {
         return $this->belongsToMany(Role::class);
-        // by default it looks for role_user pivot with user_id / role_id
     }
 }

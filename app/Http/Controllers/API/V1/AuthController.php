@@ -54,9 +54,11 @@ class AuthController extends Controller
                 'abilities' => $abilities,
             ],200);
         }catch (\Exception $e){
-            \Log::error('Login Error: '.$e->getMessage());
-            return response()->json([
-            'message' => 'Something went wrong. Please try again later.'], 500);
+            \Log::error('Login Error', [
+                'identity' => $identity,
+                'error' => $e->getMessage(),
+                'ip' => request()->ip(),
+            ]);
         }
     }
     

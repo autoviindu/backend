@@ -1,0 +1,35 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Run the migrations.
+     */
+    public function up(): void
+    {
+        Schema::create('electric_battery_ranges', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('car_id')->constrained('new_cars')->onDelete('cascade');
+
+            // Essential fields
+            $table->string('battery_type'); // e.g., Lithium-ion, LFP, NMC
+            $table->float('battery_capacity_kwh'); // e.g., 39.2
+            $table->integer('certified_range_km'); // e.g., ARAI/WLTP/EPA range
+            $table->integer('real_world_range_km'); // Approximate real-world range
+
+            $table->timestamps();
+        });
+    }
+
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
+    {
+        Schema::dropIfExists('electric_battery_ranges');
+    }
+};
