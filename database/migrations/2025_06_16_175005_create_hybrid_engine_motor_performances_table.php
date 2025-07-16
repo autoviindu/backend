@@ -13,7 +13,7 @@ return new class extends Migration
     {
         Schema::create('hybrid_engine_motor_performances', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('car_id')->constrained('new_cars')->onDelete('cascade');
+            $table->foreignId('variant_id')->constrained('car_varients')->onDelete('cascade');
 
             // Engine specs
             $table->string('engine_type')->nullable();

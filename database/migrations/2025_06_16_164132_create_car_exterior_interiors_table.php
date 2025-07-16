@@ -13,17 +13,12 @@ return new class extends Migration
     {
         Schema::create('car_exterior_interiors', function (Blueprint $table) {
             $table->id();
-
-            $table->unsignedBigInteger('car_id'); // FK to new_cars
-
+            $table->foreignId('variant_id')->constrained('car_varients')->onDelete('cascade');
             $table->string('headlamps')->nullable();                // Halogen / LED / Projector
             $table->string('tail_lamps')->nullable();               // Conventional / LED
             $table->string('interior_color_scheme')->nullable();    // Beige / Black / Dual-tone
             $table->boolean('fabric_upholstery')->default(false);   // Yes / No
-
             $table->timestamps();
-
-            $table->foreign('car_id')->references('id')->on('new_cars')->onDelete('cascade');
         });
     }
 

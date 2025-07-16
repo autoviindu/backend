@@ -14,7 +14,6 @@ return new class extends Migration
         Schema::create('car_comfort_conveniences', function (Blueprint $table) {
             $table->id();
 
-            $table->unsignedBigInteger('car_id');
 
             $table->boolean('power_windows_front')->default(false);
             $table->boolean('power_windows_rear')->default(false);
@@ -29,7 +28,7 @@ return new class extends Migration
 
             $table->timestamps();
 
-            $table->foreign('car_id')->references('id')->on('new_cars')->onDelete('cascade');
+            $table->foreignId('variant_id')->constrained('car_varients')->onDelete('cascade');
         });
     }
 

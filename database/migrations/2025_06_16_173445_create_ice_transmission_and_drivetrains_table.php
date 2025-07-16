@@ -13,7 +13,7 @@ return new class extends Migration
     {
         Schema::create('ice_transmission_and_drivetrains', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('car_id')->constrained('new_cars')->onDelete('cascade');
+            $table->foreignId('variant_id')->constrained('car_varients')->onDelete('cascade');
 
             // Essential Fields
             $table->string('transmission_type');        // Manual / Automatic / CVT / DCT

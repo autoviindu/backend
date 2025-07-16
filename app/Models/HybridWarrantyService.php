@@ -16,7 +16,7 @@ class HybridWarrantyService extends Model
         'charging_system_warranty',
     ];
 
-    public function car()
+    public function CarVarient()
     {
         return $this->belongsTo(NewCars::class, 'car_id');
     }

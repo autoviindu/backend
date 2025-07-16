@@ -10,16 +10,16 @@ class IceFuelAndEmission extends Model
     use HasFactory;
 
     protected $fillable = [
-        'car_id',
+        'variant_id',
         'fuel_type',
         'fuel_tank_capacity',
         'mileage',
         'emission_standard',
     ];
 
-    public function car()
+    public function CarVarient()
     {
-        return $this->belongsTo(NewCars::class, 'car_id');
+        return $this->belongsTo(CarVarient::class, 'variant_id');
     }
 }
 

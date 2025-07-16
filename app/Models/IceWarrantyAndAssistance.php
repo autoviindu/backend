@@ -5,7 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 
-class WarrantyAndAssistance extends Model
+class IceWarrantyAndAssistance extends Model
 {
     use HasFactory;
 
@@ -15,7 +15,7 @@ class WarrantyAndAssistance extends Model
         'roadside_assistance',
     ];
 
-    public function car()
+    public function CarVarient()
     {
         return $this->belongsTo(NewCars::class, 'car_id');
     }

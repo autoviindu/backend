@@ -10,7 +10,7 @@ class HybridEngineMotorPerformance extends Model
     use HasFactory;
 
     protected $fillable = [
-        'car_id',
+        'variant_id',
         'engine_type',
         'engine_displacement_cc',
         'max_engine_power',
@@ -25,9 +25,9 @@ class HybridEngineMotorPerformance extends Model
         'hybrid_vehicle_type',
     ];
 
-    public function car()
+    public function CarVarient()
     {
-        return $this->belongsTo(NewCars::class, 'car_id');
+        return $this->belongsTo(CarVarient::class, 'variant_id');
     }
 }
 

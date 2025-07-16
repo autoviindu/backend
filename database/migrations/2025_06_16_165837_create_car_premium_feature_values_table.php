@@ -13,12 +13,10 @@ return new class extends Migration
     {
         Schema::create('car_premium_feature_values', function (Blueprint $table) {
         $table->id();
-        $table->unsignedBigInteger('car_id');
-        $table->unsignedBigInteger('premium_feature_id');
         $table->string('value')->nullable();
         $table->timestamps();
-
-        $table->foreign('car_id')->references('id')->on('new_cars')->onDelete('cascade');
+        $table->foreignId('variant_id')->constrained('car_varients')->onDelete('cascade');
+        $table->unsignedBigInteger('premium_feature_id');
         $table->foreign('premium_feature_id')->references('id')->on('premium_features')->onDelete('cascade');
     });
 

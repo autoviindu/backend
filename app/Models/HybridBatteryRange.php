@@ -10,7 +10,7 @@ class HybridBatteryRange extends Model
     use HasFactory;
 
     protected $fillable = [
-        'car_id',
+        'variant_id',
         'battery_type',
         'battery_capacity_kwh',
         'electric_only_range_km',
@@ -20,9 +20,9 @@ class HybridBatteryRange extends Model
         'battery_warranty',
     ];
 
-    public function car()
+    public function CarVarient()
     {
-        return $this->belongsTo(NewCars::class, 'car_id');
+        return $this->belongsTo(CarVarient::class, 'variant_id');
     }
 }
 

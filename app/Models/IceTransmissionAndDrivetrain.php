@@ -11,15 +11,15 @@ class IceTransmissionAndDrivetrain extends Model
     use HasFactory;
 
     protected $fillable = [
-        'car_id',
+        'variant_id',
         'transmission_type',
         'number_of_gears',
         'drivetrain_type',
         'steering_type',
     ];
 
-    public function car()
+    public function CarVarient()
     {
-        return $this->belongsTo(NewCars::class, 'car_id');
+        return $this->belongsTo(CarVarient::class, 'variant_id');
     }
 }

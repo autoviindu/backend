@@ -1,0 +1,108 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class CarVarient extends Model
+{
+    protected $fillable = [
+        'car_id',
+        'varient_name',
+        'price',
+        'is_available_in_nepal'
+    ];
+
+    public function car()
+    {
+        return $this->belongsTo(NewCars::class, 'car_id');
+    }
+    public function CarChassisSpec()
+    {
+        return $this->hasOne(CarChassisSpec::class, 'variant_id');
+    }
+
+    public function CarComfortConvenience()
+    {
+        return $this->hasOne(CarComfortConvenience::class, 'variant_id');
+    }
+
+    public function CarDimension()
+    {
+        return $this->hasOne(CarDimension::class, 'variant_id');
+    }
+
+    public function CarExteriorInterior()
+    {
+        return $this->hasOne(CarExteriorInterior::class, 'variant_id');
+    }
+
+    public function CarSafetyFeature()
+    {
+        return $this->hasOne(CarSafetyFeature::class, 'variant_id');
+    }
+
+    public function CarTechnologyInfotainment()
+    {
+        return $this->hasOne(CarTechnologyInfotainment::class, 'variant_id');
+    }
+
+    public function ElectricBatteryRange()
+    {
+        return $this->hasOne(ElectricBatteryRange::class, 'variant_id');
+    }
+
+    public function ElectricMotorPerformance()
+    {
+        return $this->hasOne(ElectricMotorPerformance::class, 'variant_id');
+    }
+
+
+    public function HybridBatteryRange()
+    {
+        return $this->hasOne(HybridBatteryRange::class, 'variant_id');
+    }
+
+    public function HybridEngineMotorPerformance()
+    {
+        return $this->hasOne(HybridEngineMotorPerformance::class, 'variant_id');
+    }
+
+
+
+    public function IceEngineAndPerformance()
+    {
+        return $this->hasOne(IceEngineAndPerformance::class, 'variant_id');
+    }
+
+    public function IceFuelAndEmission()
+    {
+        return $this->hasOne(IceFuelAndEmission::class, 'variant_id');
+    }
+
+    public function IceTransmissionAndDrivetrain()
+    {
+        return $this->hasOne(IceTransmissionAndDrivetrain::class, 'variant_id');
+    }
+
+    public function powertrain()
+    {
+        return $this->belongsTo(Powertrain::class, 'powertrain_id');
+    }
+
+    public function AdasFeature()
+    {
+        return $this->hasOne(AdasFeature::class, 'variant_id');
+    }
+
+    public function CarPremiumFeatureValue()
+    {
+        return $this->hasMany(CarPremiumFeatureValue::class, 'variant_id');
+    }
+
+    public function CarColors()
+    {
+        return $this->hasMany(CarVarientColors::class, 'variant_id');
+    }
+
+}

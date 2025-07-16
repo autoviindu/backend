@@ -4,16 +4,16 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
-return new class extends Migration
-{
+return new class extends Migration {
     /**
      * Run the migrations.
      */
     public function up(): void
     {
-        Schema::create('powertrains', function (Blueprint $table) {
+        Schema::create('car_varient_colors', function (Blueprint $table) {
             $table->id();
-            $table->string('type'); // e.g., Petrol, Diesel, Hybrid
+            $table->foreignId('variant_id')->constrained('car_varients')->onDelete('cascade');
+            $table->json('color_code'); // store array of colors
             $table->timestamps();
         });
     }
@@ -23,6 +23,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('powertrain');
+        Schema::dropIfExists('car_varient_colors');
     }
 };

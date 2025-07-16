@@ -10,7 +10,7 @@ class ElectricMotorPerformance extends Model
     use HasFactory;
 
     protected $fillable = [
-        'car_id',
+        'variant_id',
         'motor_type',
         'max_power',
         'max_torque',
@@ -19,8 +19,8 @@ class ElectricMotorPerformance extends Model
         'top_speed',
     ];
 
-    public function car()
+    public function CarVarient()
     {
-        return $this->belongsTo(NewCars::class, 'car_id');
+        return $this->belongsTo(CarVarient::class, 'variant_id');
     }
 }

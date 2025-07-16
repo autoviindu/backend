@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class CarTechnologyInfotainment extends Model
 {
     protected $fillable = [
-        'car_id',
+        'variant_id',
         'touchscreen_display_size',
         'audio_system_speakers',
         'bluetooth_usb_aux',
@@ -15,8 +15,8 @@ class CarTechnologyInfotainment extends Model
         'digital_instrument_cluster',
     ];
 
-    public function car()
+    public function CarVarient()
     {
-        return $this->belongsTo(NewCars::class, 'car_id');
+        return $this->belongsTo(CarVarient::class, 'car_id');
     }
 }

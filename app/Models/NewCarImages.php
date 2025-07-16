@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class NewCarImages extends Model
 {
-    protected $fillable = ['car_id', 'image_path'];
+    protected $fillable = ['car_id', 'image_path', 'type'];
 
     public function car()
     {

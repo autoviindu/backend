@@ -15,6 +15,7 @@ return new class extends Migration
             $table->id();
             $table->foreignId('car_id')->constrained('new_cars')->onDelete('cascade');
             $table->string('image_path');
+            $table->enum('type', ['exterior', 'interior'])->default('exterior');
             $table->timestamps();
         });
     }

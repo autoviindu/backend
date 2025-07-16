@@ -1,23 +1,37 @@
 <?php
 
 namespace Database\Seeders;
-use App\Models\Role;
+
 use Illuminate\Database\Seeder;
+use App\Models\Role;
 
 class RoleSeeder extends Seeder
 {
     public function run(): void
     {
-        $data = [
-            'admin' => ['*'],
-            'moderator'  => ['update', 'view'],
-            'basic'      => ['view'],
+        $roles = [
+            [
+                'role'      => 'superadmin',
+                'abilities' => ['*'],            // full access
+            ],
+            [
+                'role'      => 'admin',
+                'abilities' => ['create', 'update', 'delete', 'view'],
+            ],
+            [
+                'role'      => 'moderator',
+                'abilities' => ['update', 'view'],
+            ],
+            [
+                'role'      => 'basic',
+                'abilities' => ['view'],
+            ],
         ];
 
-        foreach ($data as $role => $abilities) {
+        foreach ($roles as $data) {
             Role::updateOrCreate(
-                ['role' => $role],                  
-                ['abilities' => $abilities]         
+                ['role' => $data['role']],
+                ['abilities' => $data['abilities']]
             );
         }
     }

@@ -10,15 +10,15 @@ class AdasFeature extends Model
     use HasFactory;
 
     protected $fillable = [
-        'car_id',
+        'variant_id',
         'lane_departure_warning',
         'adaptive_cruise_control',
         'forward_collision_warning',
     ];
 
-    public function car()
+    public function carVariant()
     {
-        return $this->belongsTo(NewCars::class, 'car_id');
+        return $this->belongsTo(CarVarient::class, 'variant_id');
     }
 }
 

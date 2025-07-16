@@ -10,7 +10,7 @@ class IceEngineAndPerformance extends Model
     use HasFactory;
 
     protected $fillable = [
-        'car_id',
+        'variant_id',
         'engine_type',
         'displacement_cc',
         'max_power',
@@ -19,8 +19,8 @@ class IceEngineAndPerformance extends Model
         'drive_modes',
     ];
 
-    public function car()
+    public function CarVarient()
     {
-        return $this->belongsTo(NewCars::class, 'car_id');
+        return $this->belongsTo(CarVarient::class, 'variant_id');
     }
 }

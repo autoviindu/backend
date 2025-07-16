@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class CarDimension extends Model
 {
     protected $fillable = [
-        'car_id',
+        'variant_id',
         'overall_length',
         'overall_width',
         'overall_height',
@@ -20,8 +20,8 @@ class CarDimension extends Model
         'gross_vehicle_weight',
     ];
 
-    public function car()
+    public function CarVarient()
     {
-        return $this->belongsTo(NewCars::class);
+        return $this->belongsTo(CarVarient::class);
     }
 }

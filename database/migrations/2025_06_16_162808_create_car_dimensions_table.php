@@ -13,7 +13,7 @@ return new class extends Migration
     {
         Schema::create('car_dimensions', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('car_id')->constrained('new_cars')->onDelete('cascade'); // Foreign key
+            $table->foreignId('variant_id')->constrained('car_varients')->onDelete('cascade');
             $table->integer('overall_length')->nullable();         // mm
             $table->integer('overall_width')->nullable();          // mm
             $table->integer('overall_height')->nullable();         // mm

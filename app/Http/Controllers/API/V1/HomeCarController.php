@@ -3,59 +3,141 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Support\Facades\Cache;
 use App\Models\NewCars;
+use App\Models\BodyType;
+use Illuminate\Support\Facades\Cache;
 
 class HomeCarController extends Controller
 {
-
     public function homePageData()
     {
-        $bodyTypes = Cache::remember('distinct_body_type_ids', 3600, function () {
+        // Helper for price logic
+        $getVariantPrices = function ($car) {
+            $variantPrices = $car->carVarients->pluck('price')->filter(function($p){ return $p !== null; })->toArray();
+            $highestPrice = count($variantPrices) ? max($variantPrices) : null;
+            $lowestPrice = count($variantPrices) > 1 ? min($variantPrices) : null;
+            return [$highestPrice, $lowestPrice];
+        };
+
+        $bodyTypes = Cache::remember('distinct_body_type_ids_v1', 3600, function () {
             return NewCars::distinct()->pluck('body_type_id');
         });
 
-        $carsByBodyType = Cache::remember('cars_by_body_type', 3600, function () use ($bodyTypes) {
-            return NewCars::with(['bodyType', 'images'])
+        $allBodyTypes = Cache::remember('all_body_types_v1', 3600, function () {
+            return BodyType::select('id', 'type')->get()->toArray();
+        });
+
+        $carsByBodyType = Cache::remember('cars_by_body_type_v1', 3600, function () use ($bodyTypes, $getVariantPrices) {
+            return NewCars::with(['bodyType', 'images', 'carVarients'])
                 ->whereIn('body_type_id', $bodyTypes)
                 ->orderBy('created_at', 'desc')
                 ->get()
                 ->groupBy('body_type_id')
-                ->map(fn($cars) => $cars->take(10));
+                ->map(function ($cars) use ($getVariantPrices) {
+                    return $cars->take(10)->map(function ($car) use ($getVariantPrices) {
+                        [$highestPrice, $lowestPrice] = $getVariantPrices($car);
+
+                        return [
+                            'id' => $car->id,
+                            'body_type' => optional($car->bodyType)->type ?? '',
+                            'brand' => $car->brand,
+                            'model' => $car->model,
+                            'car_type' => $car->car_type,
+                            'highestPrice' => $highestPrice,
+                            'lowestPrice' => $lowestPrice,
+                            'image_path' => optional($car->images?->where('type', 'exterior')->first())->image_path ?? '',
+                        ];
+                    })->values();
+                })->toArray();
         });
 
-        $carsByPopularity = Cache::remember('cars_by_popularity', 3600, function () {
-            return NewCars::with(['bodyType', 'images'])
+        $carsByPopularity = Cache::remember('cars_by_popularity_v1', 3600, function () use ($getVariantPrices) {
+            return NewCars::with(['bodyType', 'images', 'carVarients'])
                 ->orderByDesc('popularity_score')
                 ->limit(10)
-                ->get();
+                ->get()
+                ->map(function ($car) use ($getVariantPrices) {
+                    [$highestPrice, $lowestPrice] = $getVariantPrices($car);
+                    return [
+                        'id' => $car->id,
+                        'body_type' => optional($car->bodyType)->type ?? '',
+                        'brand' => $car->brand,
+                        'model' => $car->model,
+                        'car_type' => $car->car_type,
+                        'highestPrice' => $highestPrice,
+                        'lowestPrice' => $lowestPrice,
+                        'image_path' => optional($car->images?->where('type', 'exterior')->first())->image_path ?? '',
+                    ];
+                })->values()->toArray();
         });
 
-        $latestCars = Cache::remember('latest_cars', 3600, function () {
-            return NewCars::with(['bodyType', 'images'])
+        $latestCars = Cache::remember('latest_cars_v1', 3600, function () use ($getVariantPrices) {
+            return NewCars::with(['bodyType', 'images', 'carVarients'])
                 ->orderBy('created_at', 'desc')
                 ->limit(10)
-                ->get();
+                ->get()
+                ->map(function ($car) use ($getVariantPrices) {
+                    [$highestPrice, $lowestPrice] = $getVariantPrices($car);
+                    return [
+                        'id' => $car->id,
+                        'body_type' => optional($car->bodyType)->type ?? '',
+                        'brand' => $car->brand,
+                        'model' => $car->model,
+                        'car_type' => $car->car_type,
+                        'highestPrice' => $highestPrice,
+                        'lowestPrice' => $lowestPrice,
+                        'image_path' => optional($car->images?->where('type', 'exterior')->first())->image_path ?? '',
+                        'slug' => $car->slug,
+                    ];
+                })->values()->toArray();
         });
 
-        $electricCars = Cache::remember('electric_cars', 3600, function () {
-            return NewCars::with(['bodyType', 'images'])
+        $electricCars = Cache::remember('electric_cars_v1', 3600, function () use ($getVariantPrices) {
+            return NewCars::with(['bodyType', 'images', 'carVarients'])
                 ->where('car_type', 'Electric')
                 ->limit(10)
-                ->get();
+                ->get()
+                ->map(function ($car) use ($getVariantPrices) {
+                    [$highestPrice, $lowestPrice] = $getVariantPrices($car);
+                    return [
+                        'id' => $car->id,
+                        'body_type' => optional($car->bodyType)->type ?? '',
+                        'brand' => $car->brand,
+                        'model' => $car->model,
+                        'car_type' => $car->car_type,
+                        'highestPrice' => $highestPrice,
+                        'lowestPrice' => $lowestPrice,
+                        'image_path' => optional($car->images?->where('type', 'exterior')->first())->image_path ?? '',
+                        'slug' => $car->slug,
+                    ];
+                })->values()->toArray();
         });
 
-        $upcomingCars = Cache::remember('upcoming_cars', 3600, function () {
-            return NewCars::with(['bodyType', 'images'])
+        $upcomingCars = Cache::remember('upcoming_cars_v1', 3600, function () use ($getVariantPrices) {
+            return NewCars::with(['bodyType', 'images', 'carVarients'])
                 ->whereNotNull('launch_date')
                 ->where('launch_date', '>', now())
                 ->orderBy('launch_date', 'asc')
                 ->limit(10)
-                ->get();
+                ->get()
+                ->map(function ($car) use ($getVariantPrices) {
+                    [$highestPrice, $lowestPrice] = $getVariantPrices($car);
+                    return [
+                        'id' => $car->id,
+                        'body_type' => optional($car->bodyType)->type ?? '',
+                        'brand' => $car->brand,
+                        'model' => $car->model,
+                        'car_type' => $car->car_type,
+                        'highestPrice' => $highestPrice,
+                        'lowestPrice' => $lowestPrice,
+                        'image_path' => optional($car->images?->where('type', 'exterior')->first())->image_path ?? '',
+                        'slug' => $car->slug,
+                    ];
+                })->values()->toArray();
         });
 
-
         return response()->json([
+            'body_types' => $allBodyTypes,
             'cars_by_body_type' => $carsByBodyType,
             'cars_by_popularity' => $carsByPopularity,
             'latest_cars' => $latestCars,

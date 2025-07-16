@@ -8,10 +8,10 @@ use App\Models\NewCars;
 
 class Powertrain extends Model
 {
-    
-    protected $fillable = ['type'];
-    public function cars()
-{
-    return $this->hasMany(NewCars::class);
-}
+
+    protected $fillable = ['fuel_type'];
+    public function carVarients()
+    {
+        return $this->hasMany(CarVarient::class, 'powertrain_id');
+    }
 }

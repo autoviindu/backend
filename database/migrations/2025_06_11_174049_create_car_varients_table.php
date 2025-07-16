@@ -11,14 +11,13 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('warranty_and_assistances', function (Blueprint $table) {
+        Schema::create('car_varients', function (Blueprint $table) {
             $table->id();
             $table->foreignId('car_id')->constrained('new_cars')->onDelete('cascade');
-
-            // Essential fields
-            $table->string('standard_vehicle_warranty'); // e.g., "3 years / 100,000 km"
-            $table->boolean('roadside_assistance')->default(false); // RSA available or not
-
+            $table->foreignId('powertrain_id')->constrained('powertrains')->onDelete('cascade');
+            $table->string('variant_name'); // e.g., "VXi", "ZXi", "ZDi"
+            $table->boolean('is_available_in_nepal')->default(true);
+            $table->decimal('price', 12, 2)->unsigned();
             $table->timestamps();
         });
     }
@@ -28,6 +27,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('warranty_and_assistances');
+        Schema::dropIfExists('car_varients');
     }
 };

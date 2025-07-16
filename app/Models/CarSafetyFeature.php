@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class CarSafetyFeature extends Model
 {
     protected $fillable = [
-        'car_id',
+        'variant_id',
         'airbags_count',
         'abs_ebd',
         'rear_parking_sensors',
@@ -17,8 +17,8 @@ class CarSafetyFeature extends Model
         'safety_rating',
     ];
 
-    public function car()
+    public function CarVarient()
     {
-        return $this->belongsTo(NewCars::class, 'car_id');
+        return $this->belongsTo(CarVarient::class, 'car_id');
     }
 }

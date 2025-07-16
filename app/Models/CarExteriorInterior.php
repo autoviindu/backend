@@ -7,15 +7,15 @@ use Illuminate\Database\Eloquent\Model;
 class CarExteriorInterior extends Model
 {
     protected $fillable = [
-        'car_id',
+        'variant_id',
         'headlamps',
         'tail_lamps',
         'interior_color_scheme',
         'fabric_upholstery',
     ];
 
-    public function car()
+    public function CarVarient()
     {
-        return $this->belongsTo(NewCars::class, 'car_id');
+        return $this->belongsTo(CarVarient::class, 'varient_id');
     }
 }

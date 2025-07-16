@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class CarChassisSpec extends Model
 {
     protected $fillable = [
-        'car_id',
+        'variant_id',
         'front_suspension',
         'rear_suspension',
         'front_brake_type',
@@ -17,8 +17,8 @@ class CarChassisSpec extends Model
         'spare_tyre',
     ];
 
-    public function car()
+    public function carVariant()
     {
-        return $this->belongsTo(NewCars::class, 'car_id');
+        return $this->belongsTo(CarVarient::class, 'variant_id');
     }
 }

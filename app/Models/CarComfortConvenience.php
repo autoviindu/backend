@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class CarComfortConvenience extends Model
 {
     protected $fillable = [
-        'car_id',
+        'variant_id',
         'power_windows_front',
         'power_windows_rear',
         'air_conditioning',
@@ -20,8 +20,8 @@ class CarComfortConvenience extends Model
         'split_folding_seat_60_40',
     ];
 
-    public function car()
+    public function CarVarient()
     {
-        return $this->belongsTo(NewCars::class, 'car_id');
+        return $this->belongsTo(CarVarient::class, 'varient_id');
     }
 }
