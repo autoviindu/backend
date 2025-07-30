@@ -1,11 +1,12 @@
 <?php
 
-namespace App\Http\Controllers\Api\V1;
+namespace App\Http\Controllers\API\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\NewCars;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 class FilterController extends Controller
 {
@@ -36,9 +37,13 @@ class FilterController extends Controller
                 return [
                     'id' => $color->id,
                     'color_code' => json_decode($color->color_code ?? '[]', true),
-                    'images' => collect($color->images ?? [])->map(fn($img) => [
-                        'image_path' => $img->image_path ? url('storage/' . $img->image_path) : null,
-                    ])->values(),
+                    'images' => $color->images->map(function ($img) {
+                        return [
+                            'image_path' => $img->url ? url('storage/' . $img->url) : null,
+                            'type' => $img->type,
+                            'alt_text' => $img->alt_text,
+                        ];
+                    })->values(),
                 ];
             })->values(),
             'fuel_type' => optional($variant->powertrain)?->fuel_type,
@@ -76,7 +81,7 @@ class FilterController extends Controller
             'car_type' => $car->car_type,
             'highestPrice' => $highestPrice,
             'lowestPrice' => $lowestPrice,
-            'image_path' => $image ? url('storage/' . $image->image_path) : null,
+            'image_path' => $image ? url('storage/' . $image->url) : null,
         ];
     }
 
@@ -118,8 +123,12 @@ class FilterController extends Controller
     public function fetchNewCarDetails(string $brand, string $model): JsonResponse
     {
         $car = NewCars::with([
-            'bodyType',
-            'images',
+            'bodyType:id,type',
+            'images:id,car_id,type,alt_text,url',
+            'carContents' => function ($q) {
+                $q->orderBy('display_order');
+            },
+            // Eager load only necessary fields for performance!
             'carVarients.CarChassisSpec',
             'carVarients.CarComfortConvenience',
             'carVarients.CarDimension',
@@ -144,7 +153,9 @@ class FilterController extends Controller
                 $q->where('status', 'published')
                     ->orderBy('created_at', 'desc');
             }
-        ])->where('slug', "{$brand}-{$model}")->first();
+        ])
+            ->where('slug', "{$brand}-{$model}")
+            ->first();
 
         if (!$car) {
             return response()->json(['message' => 'Car not found'], 404);
@@ -164,24 +175,46 @@ class FilterController extends Controller
 
         [$highestPrice, $lowestPrice] = $this->getVariantPrices($car);
 
-        $featuredCars = NewCars::with(['bodyType', 'images', 'carVarients'])
+        $featuredCars = NewCars::with(['bodyType:id,type', 'images:id,car_id,url,type', 'carVarients:id,car_id,price'])
             ->orderBy('created_at', 'desc')
             ->limit(3)
             ->get()
-            ->map(fn($c) => $this->mapSimpleCar($c))->values()->toArray();
+            ->map(fn($c) => $this->mapSimpleCar($c))->values();
 
-        $similarCars = NewCars::with(['bodyType', 'images', 'carVarients'])
+        $similarCars = NewCars::with(['bodyType:id,type', 'images:id,car_id,url,type', 'carVarients:id,car_id,price'])
             ->where('id', '!=', $car->id)
             ->where('car_type', $carType)
             ->where('body_type_id', $body_type_id)
             ->orderBy('created_at', 'desc')
             ->limit(3)
             ->get()
-            ->map(fn($c) => $this->mapSimpleCar($c))->values()->toArray();
+            ->map(fn($c) => $this->mapSimpleCar($c))->values();
 
         $blogs = $car->blogs->map(fn($blog) => $this->mapBlog($blog))->values();
 
+        // Images
+        $images = $car->images->map(function ($image) {
+            return [
+                'image_path' => $image->url ? url('storage/' . $image->url) : null,
+                'type' => $image->type,
+                'alt_text' => $image->alt_text,
+            ];
+        })->values();
+
+        // Robust car content sections
+        $carContents = $car->carContents->map(function ($content) {
+            return [
+                'type' => $content->type,
+                'title' => $content->title,
+                'content' => $content->content,
+                'video_url' => $content->video_url,
+                'display_order' => $content->display_order,
+            ];
+        });
+
+        // Main API response
         return response()->json([
+            'id' => $car->id,
             'brand' => $car->brand,
             'model' => $car->model,
             'manufacture_year' => $car->manufacture_year,
@@ -191,12 +224,7 @@ class FilterController extends Controller
             'descriptions' => $car->descriptions,
             'car_type' => $car->car_type,
             'body_type' => $car->bodyType?->type ?? null,
-            'images' => $car->images->map(function ($image) {
-                return [
-                    'image_path' => url('storage/' . $image->image_path),
-                    'type' => $image->type,
-                ];
-            }),
+            'images' => $images,
             'highestPrice' => $highestPrice,
             'lowestPrice' => $lowestPrice,
             'car_variants' => $carVariants,
@@ -204,6 +232,8 @@ class FilterController extends Controller
             'featured_cars' => $featuredCars,
             'similar_cars' => $similarCars,
             'blogs' => $blogs,
+            'car_contents' => $carContents, // sorted by display_order
+
         ]);
     }
 
@@ -343,5 +373,77 @@ class FilterController extends Controller
         })->values();
 
         return response()->json($list);
+    }
+
+
+    public function GetFilteredCarsDetails(Request $request)
+    {
+        Log::info('Car filter API called', [
+            'filters' => $request->all(),
+        ]);
+        $query = NewCars::with([
+            'carVarients',
+            'bodyType',
+            'images'
+        ]);
+
+        // --- Basic Filters ---
+        if ($request->filled('brand')) {
+            $query->where('brand', $request->brand);
+        }
+        if ($request->filled('body_type')) {
+            $query->where('body_type_id', $request->body_type);
+        }
+        if ($request->filled('car_type')) {
+            $query->where('car_type', $request->car_type);
+        }
+        if ($request->filled('manufacture_year')) {
+            $query->where('manufacture_year', $request->manufacture_year);
+        }
+
+        // --- Price Filtering based on Variant Price ---
+        if ($request->filled('min_price')) {
+            $query->whereHas('carVarients', function ($q) use ($request) {
+                $q->where('price', '>=', $request->min_price);
+            });
+        }
+        if ($request->filled('max_price')) {
+            $query->whereHas('carVarients', function ($q) use ($request) {
+                $q->where('price', '<=', $request->max_price);
+            });
+        }
+
+        // --- Advanced Filters Example ---
+        if ($request->filled('is_featured')) {
+            $query->where('is_featured', $request->is_featured);
+        }
+        if ($request->filled('is_upcoming')) {
+            $query->where('is_upcoming', $request->is_upcoming);
+        }
+        if ($request->filled('payment_mode')) {
+            $query->where('payment_mode', $request->payment_mode);
+        }
+        // ...add more advanced filters as needed...
+
+        // Pagination (optional)
+        $cars = $query->paginate($request->get('per_page', 9));
+
+        // Optional: Format data for frontend
+        $cars->getCollection()->transform(function ($car) {
+            $img = $car->images->where('is_primary', 1)->first() ?? $car->images->first();
+            return [
+                'id' => $car->id,
+                'brand' => $car->brand,
+                'model' => $car->model,
+                'car_type' => $car->car_type,
+                'body_type' => $car->bodyType->type ?? null,
+                'is_upcoming' => $car->is_upcoming,
+                'image' => $img ? asset('storage/' . $img->url) : null,
+                'slug' => $car->slug,
+                'price' => $car->carVarients->max('price') ?? 0,
+            ];
+        });
+
+        return response()->json($cars);
     }
 }

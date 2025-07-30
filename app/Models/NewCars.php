@@ -24,6 +24,7 @@ class NewCars extends Model
         'launch_date',
         'popularity_score',
         'is_featured', // Assuming you want to add a featured flag
+        'status', // Added status field for car status
     ];
 
 
@@ -38,7 +39,13 @@ class NewCars extends Model
 
     public function images()
     {
-        return $this->hasMany(NewCarImages::class, 'car_id');
+        return $this->hasMany(Images::class, 'car_id', 'id');
+    }
+
+    public function primaryImages()
+    {
+        return $this->hasMany(Images::class, 'car_id', 'id')
+            ->where('is_primary', true);
     }
 
     public function IceWarrantyAndAssistance()
@@ -58,6 +65,15 @@ class NewCars extends Model
     {
         return $this->hasMany(Blog::class, 'car_id');
     }
+
+    public function carContents()
+    {
+        return $this->hasMany(CarContent::class, 'car_id');
+    }
+
+    public function primaryImage() {
+    return $this->images()->where('is_primary', 1);
+}
 
 
 }

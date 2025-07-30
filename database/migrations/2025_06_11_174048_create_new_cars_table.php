@@ -28,6 +28,7 @@ return new class extends Migration
              $table->boolean('is_upcoming')->default(false);
             $table->date('launch_date')->nullable();
             $table->boolean('is_featured')->nullable();
+            $table->enum('status', ['editing', 'published'])->default('published');
 
             // Popularity metric
             $table->unsignedBigInteger('popularity_score')->default(0);

@@ -18,6 +18,6 @@ class CarVarientColors extends Model
 
     public function images()
     {
-        return $this->hasMany(CarColorImage::class, 'car_variant_color_id');
+        return $this->hasMany(Images::class, 'color_id', 'id');
     }
 }

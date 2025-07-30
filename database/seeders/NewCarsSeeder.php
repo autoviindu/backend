@@ -2,11 +2,11 @@
 
 namespace Database\Seeders;
 
+use App\Models\Images;
 use Illuminate\Database\Seeder;
 use App\Models\NewCars;
 use App\Models\CarVarient;
 use App\Models\CarVarientColors;
-use App\Models\CarColorImage;
 use App\Models\BodyType;
 use App\Models\Powertrain;
 use App\Models\CarDimension;
@@ -28,7 +28,7 @@ use App\Models\IceFuelAndEmission;
 use App\Models\IceTransmissionAndDrivetrain;
 use App\Models\IceWarrantyAndAssistance;
 use App\Models\AdasFeature;
-use App\Models\NewCarImages;
+use App\Models\CarContent;
 
 class NewCarsSeeder extends Seeder
 {
@@ -47,6 +47,7 @@ class NewCarsSeeder extends Seeder
         $bodyTypeIds = BodyType::pluck('id')->toArray();
         $powertrainIds = Powertrain::pluck('id')->toArray();
 
+        // --- Premium Features ---
         $featureDefs = [
             [
                 'category' => 'Safety',
@@ -78,14 +79,25 @@ class NewCarsSeeder extends Seeder
         }
         $premiumFeatures = PremiumFeature::all();
 
+        $allPairs = [];
         for ($i = 1; $i <= 100; $i++) {
-            $brand = $brands[array_rand($brands)];
-            $model = "Model-" . $i;
+            foreach ($brands as $brand) {
+                $allPairs[] = [$brand, "Model-" . $i];
+            }
+        }
+        shuffle($allPairs); // Randomize order
+
+        // Pick up to N cars (if you want 100 cars):
+        $totalCars = 100;
+        $pickedPairs = array_slice($allPairs, 0, $totalCars);
+
+        foreach ($pickedPairs as [$brand, $model]) {
+            $slug = strtolower("$brand-$model");
             $carType = $carTypes[array_rand($carTypes)];
             $car = NewCars::create([
                 'brand' => $brand,
                 'model' => $model,
-                'slug' => strtolower("$brand-$model"),
+                'slug' => $slug,
                 'body_type_id' => $bodyTypeIds[array_rand($bodyTypeIds)],
                 'car_type' => $carType,
                 'manufacture_year' => rand(2020, 2024),
@@ -100,39 +112,96 @@ class NewCarsSeeder extends Seeder
                 'is_featured' => rand(0, 1),
             ]);
 
+            // Warranties
+            if ($carType == 'ICE') {
+                IceWarrantyAndAssistance::create([
+                    'car_id' => $car->id,
+                    'standard_vehicle_warranty' => '3 years / 100,000 km',
+                    'roadside_assistance' => rand(0, 1) ? 1 : 0,
+                ]);
+            } elseif ($carType == 'Electric') {
+                ElectricWarrantyService::create([
+                    'car_id' => $car->id,
+                    'standard_warranty' => '3 years / 100,000 km',
+                    'battery_warranty' => '8 years / 160,000 km',
+                    'roadside_assistance_available' => rand(0, 1),
+                    'roadside_assistance_duration' => '3 years',
+                    'free_service_count' => rand(2, 5),
+                ]);
+            } elseif ($carType == 'Hybrid') {
+                HybridWarrantyService::create([
+                    'car_id' => $car->id,
+                    'vehicle_warranty' => '3 years / 100,000 km',
+                    'battery_warranty' => '8 years / 160,000 km',
+                    'charging_system_warranty' => '5 years / 100,000 km',
+                ]);
+            }
 
-            $basePrice = rand(2000000, 2300000);        // Base variant: 20–23 lakhs
-            $midPrice = $basePrice + rand(100000, 400000); // Mid: +1–4 lakh above base
+            // Showcase Image (is_primary)
+            Images::create([
+                'car_id' => $car->id,
+                'variant_id' => null,
+                'color_id' => null,
+                'type' => 'showcase',
+                'url' => "new-cars/pramary-car-showcase/primary_main.jpg",
+                'is_primary' => true,
+                'alt_text' => "Showcase image for $brand $model",
+            ]);
+
+            // -- Variants for each car --
+            $basePrice = rand(2000000, 2300000);
+            $midPrice = $basePrice + rand(100000, 400000);
             $topPrice = $midPrice + rand(100000, 400000);
             $variantNames = ['Base', 'Mid', 'Top'];
             $variantPrices = [$basePrice, $midPrice, $topPrice];
-            // --- Variants for each car ---
-            $variantNames = ['Base', 'Mid', 'Top'];
 
-             if ($carType == 'ICE') {
-                    IceWarrantyAndAssistance::create([
-                        'car_id' => $car->id,
-                        'standard_vehicle_warranty' => '3 years / 100,000 km',
-                        'roadside_assistance' => rand(0, 1) ? 1 : 0,
-                    ]);
-                } elseif ($carType == 'Electric') {
-                    ElectricWarrantyService::create([
-                        'car_id' => $car->id,
-                        'standard_warranty' => '3 years / 100,000 km',
-                        'battery_warranty' => '8 years / 160,000 km',
-                        'roadside_assistance_available' => rand(0, 1),
-                        'roadside_assistance_duration' => '3 years',
-                        'free_service_count' => rand(2, 5),
-                    ]);
-                    
-                } elseif ($carType == 'Hybrid') {
-                    HybridWarrantyService::create([
-                        'car_id' => $car->id,
-                        'vehicle_warranty' => '3 years / 100,000 km',
-                        'battery_warranty' => '8 years / 160,000 km',
-                        'charging_system_warranty' => '5 years / 100,000 km',
-                    ]);
-                }
+            for ($i = 1; $i <= 5; $i++) {
+                $editorJsContent = json_encode([
+                    "blocks" => [
+                        [
+                            "type" => "header",
+                            "data" => [
+                                "text" => "Feature Highlight #$i for {$car->model}",
+                                "level" => 2
+                            ]
+                        ],
+                        [
+                            "type" => "paragraph",
+                            "data" => [
+                                "text" => "This is a detailed description for highlight $i of the {$car->brand} {$car->model}."
+                            ]
+                        ],
+                        [
+                            "type" => "image",
+                            "data" => [
+                                "file" => [
+                                    "url" => "/storage/new-cars/car-content/image-car.jpg"
+                                ],
+                                "caption" => "Highlight $i image"
+                            ]
+                        ]
+                    ]
+                ]);
+                CarContent::create([
+                    'car_id' => $car->id,
+                    'type' => 'text',
+                    'title' => "Highlight $i: {$car->brand} {$car->model}",
+                    'content' => $editorJsContent,
+                    'video_url' => null,
+                    'display_order' => $i,
+                ]);
+                
+            }
+
+            CarContent::create([
+                    'car_id' => $car->id,
+                    'type' => 'video',
+                    'title' => "Highlight $i: {$car->brand} {$car->model} Video",
+                    'content' => null,
+                    'video_url' => "https://www.youtube.com/watch?v=MGwiCtsbB6k&list=RDMGwiCtsbB6k&start_radio=1",
+                    'display_order' => 6,
+                ]);
+
             foreach ($variantNames as $vIndex => $variantName) {
                 $variant = CarVarient::create([
                     'car_id' => $car->id,
@@ -142,33 +211,7 @@ class NewCarsSeeder extends Seeder
                     'powertrain_id' => $powertrainIds[array_rand($powertrainIds)],
                 ]);
 
-                // --- Colors for each variant ---
-
-                $colorOptions = [
-                    '#FF0000', // Red
-                    '#0000FF', // Blue
-                    '#FFFFFF', // White
-                    '#000000', // Black
-                    '#FFFF00', // Yellow
-                    // ...etc
-                ];
-
-                // For each variant...
-                $colorCount = rand(1, 2); // Single or dual-tone (use 2 for dual, 1 for single)
-
-                // Pick $colorCount unique colors
-                $pickedColors = array_rand(array_flip($colorOptions), $colorCount);
-                if (!is_array($pickedColors))
-                    $pickedColors = [$pickedColors];
-
-                // Save as array (JSON)
-                $variantColor = CarVarientColors::create([
-                    'variant_id' => $variant->id,
-                    'color_code' => json_encode($pickedColors),  // Store as JSON array
-                ]);
-                
-
-                // --- All Spec Tables (by Variant) ---
+                // Spec Tables (by Variant)
                 CarDimension::create([
                     'variant_id' => $variant->id,
                     'overall_length' => rand(4000, 4700),
@@ -241,7 +284,6 @@ class NewCarsSeeder extends Seeder
                         'max_torque' => rand(120, 250) . ' Nm',
                         'fuel_system' => 'MPFI',
                         'drive_modes' => 'Eco,Sport',
-
                     ]);
                     IceFuelAndEmission::create([
                         'variant_id' => $variant->id,
@@ -316,22 +358,59 @@ class NewCarsSeeder extends Seeder
                         'value' => rand(0, 1),
                     ]);
                 }
+
+                // --- IMAGES ---
+                // Exterior & Interior (variant-wise, not primary)
+                foreach (['exterior', 'interior'] as $type) {
+                    $count = $type === 'exterior' ? 3 : 2;
+                    for ($img = 1; $img <= $count; $img++) {
+                        Images::create([
+                            'car_id' => $car->id,
+                            'type' => $type,
+                            'url' => "/new-cars/cars/car_img{$count}.jpg",
+                            'is_primary' => false,
+                            'alt_text' => "Variant $variantName, $type image $img",
+                        ]);
+                        Images::create([
+                            'car_id' => $car->id,
+                            'type' => 'video',
+                            'url' => "https://www.youtube.com/watch?v=MGwiCtsbB6k&list=RDMGwiCtsbB6k&start_radio=1",
+                            'is_primary' => false,
+                            'alt_text' => "Video",
+                        ]);
+                    }
+                }
+
+                // Colors for each variant
+                $colorOptions = [
+                    '#FF0000', // Red
+                    '#0000FF', // Blue
+                    '#FFFFFF', // White
+                    '#000000', // Black
+                    '#FFFF00', // Yellow
+                ];
+                $colorCount = rand(1, 2);
+                $pickedColors = array_rand(array_flip($colorOptions), $colorCount);
+                if (!is_array($pickedColors))
+                    $pickedColors = [$pickedColors];
+
+                foreach ($pickedColors as $color) {
+                    $colorRow = CarVarientColors::create([
+                        'variant_id' => $variant->id,
+                        'color_code' => json_encode([$color]), // One color per row
+                    ]);
+                    for ($img = 1; $img <= 2; $img++) {
+                        Images::create([
+                            'variant_id' => $variant->id,
+                            'color_id' => $colorRow->id,
+                            'type' => 'color',
+                            'url' => "new-cars/colors/{$variant->id}_color_" . str_replace('#', '', $color) . "_$img.jpg",
+                            'is_primary' => false,
+                            'alt_text' => "Variant $variantName, color $color, image $img",
+                        ]);
+                    }
+                }
             }
-
-            for ($img = 1; $img <= rand(2, 4); $img++) {
-                    CarColorImage::create([
-                        'car_variant_color_id' => $variantColor->id,
-                        'image_path' => "new-cars/car-colors/{$variantColor->id}_carColor{$img}.jpg",
-                    ]);
-                }
-
-                for ($img = 1; $img <= 5; $img++) {
-                    NewCarImages::create([
-                        'car_id' => $car->id,
-                        'image_path' => "new-cars/cars/car_img{$img}.jpg",
-                        'type' => $img <= 3 ? 'exterior' : 'interior',
-                    ]);
-                }
         }
     }
 }

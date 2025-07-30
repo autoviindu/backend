@@ -105,4 +105,9 @@ class CarVarient extends Model
         return $this->hasMany(CarVarientColors::class, 'variant_id');
     }
 
+    public function primaryImage()
+    {
+        return $this->images()->where('is_primary', 1);
+    }
+
 }

@@ -11,20 +11,20 @@ class RoleSeeder extends Seeder
     {
         $roles = [
             [
-                'role'      => 'superadmin',
+                'role' => 'superadmin',
                 'abilities' => ['*'],            // full access
             ],
             [
-                'role'      => 'admin',
+                'role' => 'admin',
                 'abilities' => ['create', 'update', 'delete', 'view'],
             ],
             [
-                'role'      => 'moderator',
-                'abilities' => ['update', 'view'],
+                'role' => 'moderator',
+                'abilities' => ['create', 'view'],
             ],
             [
-                'role'      => 'basic',
-                'abilities' => ['view'],
+                'role' => 'basic',
+                'abilities' => [], // <--- NO 'view' ability for basic users!
             ],
         ];
 

@@ -1,0 +1,256 @@
+<?php
+
+namespace App\Http\Controllers\API\V1;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
+use App\Models\User;
+use Illuminate\Validation\Rule;
+use PragmaRX\Google2FA\Google2FA;
+
+class UserController extends Controller
+{
+
+    protected $google2fa;
+
+    public function __construct()
+    {
+        $this->google2fa = new Google2FA();
+    }
+    public function index(Request $request)
+    {
+        $query = User::query();
+
+        // Search by id, name, or email
+        if ($search = $request->input('search')) {
+            $query->where(function ($q) use ($search) {
+                $q->where('id', 'like', "%$search%")
+                    ->orWhere('name', 'like', "%$search%")
+                    ->orWhere('email', 'like', "%$search%");
+            });
+        }
+
+        // Filter by role (using your roles relation)
+        if ($role = $request->input('role')) {
+            $query->whereHas('roles', function ($q) use ($role) {
+                $q->where('role', $role);
+            });
+        }
+
+        // Filter by status (assuming a boolean column 'active' or similar)
+        if ($status = $request->input('status')) {
+            if ($status === "Active") {
+                $query->where('active', true);
+            } elseif ($status === "Inactive") {
+                $query->where('active', false);
+            }
+        }
+
+        // Filter by joined date (optional: you can sort newest/oldest)
+        if ($request->input('date') === 'Newest') {
+            $query->orderByDesc('created_at');
+        } elseif ($request->input('date') === 'Oldest') {
+            $query->orderBy('created_at');
+        }
+
+        // Paginate
+        $users = $query->paginate($request->get('per_page', 10));
+
+        // Format for frontend
+        $users->getCollection()->transform(function ($user) {
+            return [
+                'id' => '#' . $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'role' => $user->primaryRole() ?? 'User',
+                'status' => ($user->active ?? true) ? "Active" : "Inactive",
+                'joined' => $user->created_at ? $user->created_at->format('Y-m-d') : null,
+            ];
+        });
+
+        return response()->json($users);
+    }
+
+
+    public function update(Request $request, $id)
+    {
+        // 1. Fetch user to update
+        $user = User::find($id);
+        if (!$user) {
+            return response()->json(['message' => 'User not found.'], 404);
+        }
+
+        // 2. Only superadmin can assign/change roles
+        $authUser = $request->user() ?? auth('api')->user();
+        $isSuperAdmin = $authUser && strtolower($authUser->primaryRole()) === 'superadmin';
+
+        // 3. Validate input
+        $validated = $request->validate([
+            'name' => [
+                'sometimes',
+                'string',
+                'max:2
+        55'
+            ],
+            'email' => [
+                'sometimes',
+                'email',
+                'max:255',
+                Rule::unique('users', 'email')->ignore($user->id)
+            ],
+            'password' => ['nullable', 'string', 'min:8'],
+            'roles' => $isSuperAdmin ? ['sometimes', 'array'] : ['prohibited'],
+            'roles.*' => $isSuperAdmin ? ['string', Rule::exists('roles', 'role')] : ['prohibited'],
+        ]);
+
+        // 4. Update fields if present
+        if (array_key_exists('name', $validated)) {
+            $user->name = $validated['name'];
+        }
+        if (array_key_exists('email', $validated)) {
+            $user->email = $validated['email'];
+        }
+        if (!empty($validated['password'])) {
+            $user->password = bcrypt($validated['password']);
+        }
+
+        // 5. Superadmin: update roles if provided
+        if ($isSuperAdmin && isset($validated['roles'])) {
+            $roleIds = \App\Models\Role::whereIn('role', $validated['roles'])->pluck('id')->toArray();
+            $user->roles()->sync($roleIds);
+        }
+
+        $user->save();
+
+        // 6. Return updated user (with fresh roles/abilities)
+        return response()->json([
+            'message' => 'User updated successfully.',
+            'user' => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'role' => $user->primaryRole(),
+                'abilities' => $user->allRoleAbilities(),
+            ]
+        ]);
+    }
+
+    public function getUserWithRolles(Request $request, $id)
+    {
+        $user = User::with('roles')->find($id);
+        if (!$user) {
+            return response()->json(['message' => 'User not found'], 404);
+        }
+
+        // Format roles for frontend
+        $roles = $user->roles->pluck('role')->toArray();
+
+        return response()->json([
+            'id' => $user->id,
+            'name' => $user->name,
+            'email' => $user->email,
+            'roles' => $roles,
+            'primary_role' => $user->primaryRole(),
+            'abilities' => $user->allRoleAbilities(),
+        ]);
+    }
+    public function getAdminUsers(Request $request)
+    {
+        $query = User::whereHas('roles', function ($q) {
+            $q->whereIn('role', ['admin', 'superadmin', 'moderator']);
+        });
+
+        // Apply search, filter, and pagination similar to the index method if needed
+        if ($search = $request->input('search')) {
+            $query->where(function ($q) use ($search) {
+                $q->where('id', 'like', "%$search%")
+                    ->orWhere('name', 'like', "%$search%")
+                    ->orWhere('email', 'like', "%$search%");
+            });
+        }
+
+        if ($request->input('date') === 'Newest') {
+            $query->orderByDesc('created_at');
+        } elseif ($request->input('date') === 'Oldest') {
+            $query->orderBy('created_at');
+        }
+
+        $users = $query->paginate($request->get('per_page', 10));
+
+        $users->getCollection()->transform(function ($user) {
+            return [
+                'id' => '#' . $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'role' => $user->primaryRole() ?? 'User',
+                'status' => ($user->active ?? true) ? "Active" : "Inactive",
+                'joined' => $user->created_at ? $user->created_at->format('Y-m-d') : null,
+                '2fa_enabled' => $user->google2fa_secret,
+                'two_factor_enabled' => $user->two_factor_enabled,
+            ];
+        });
+
+        return response()->json($users);
+    }
+
+    public function generateNew($userId)
+    {
+        try {
+            $user = User::findOrFail($userId);
+
+            // Generate new secret
+            $secret = $this->google2fa->generateSecretKey();
+
+            // Update user with new secret
+            $user->update([
+                'google2fa_secret' => $secret,
+            ]);
+
+            return response()->json([
+                'secret' => $secret,
+                'message' => 'New 2FA secret generated successfully'
+            ]);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'error' => 'Failed to generate 2FA secret',
+                'message' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+
+    public function updateStatus($userId, Request $request)
+    {
+        try {
+            $user = User::findOrFail($userId);
+
+            $request->validate([
+                'two_factor_enabled' => 'required|boolean'
+            ]);
+
+            // If enabling 2FA, verify they have a secret
+            if ($request->two_factor_enabled && !$user->google2fa_secret) {
+                return response()->json([
+                    'error' => 'Cannot enable 2FA without a secret. Generate a secret first.'
+                ], 400);
+            }
+
+            $user->update([
+                'two_factor_enabled' => $request->two_factor_enabled
+            ]);
+
+            return response()->json([
+                'message' => '2FA status updated successfully',
+                'two_factor_enabled' => $user->two_factor_enabled
+            ]);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'error' => 'Failed to update 2FA status',
+                'message' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+}

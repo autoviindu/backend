@@ -16,7 +16,7 @@ return new class extends Migration
         $table->string('category'); // e.g., 'safety', 'comfort', 'technology', etc.
         $table->string('feature_name');
         $table->string('data_type'); // 'boolean', 'string', 'integer', etc.
-        $table ->string('svg_image_location');
+        $table->string('svg_image_location')->nullable();
         $table->timestamps();
     });
     }
