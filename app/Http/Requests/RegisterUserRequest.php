@@ -22,8 +22,20 @@ class RegisterUserRequest extends FormRequest
     {
        return [
             'name' => 'required|string|max:255',
-            'email' => 'required|string|email|max:255|unique:users,email',
-            'username' => 'required|string|alpha_dash|max:255|unique:users,username',
+            'email' => [
+                'required',
+                'string',
+                'email',
+                'max:255',
+                'unique:users,email'
+            ],
+            'username' => [
+                'required',
+                'string',
+                'alpha_dash',
+                'max:255',
+                'unique:users,username'
+            ],
             'password' => ['required', Password::min(10)->mixedCase()->numbers()->symbols(), 'confirmed'],
             'password_confirmation' => ['required', 'same:password'],
         ];

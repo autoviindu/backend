@@ -8,7 +8,8 @@ use Illuminate\Database\Eloquent\Model;
 class NewCars extends Model
 {
     protected $fillable = [
-        'brand',
+        'brand_id', // New foreign key to brands table
+        'brand', // Keep old field for backward compatibility during migration
         'model',
         'slug',
         'price',
@@ -31,6 +32,11 @@ class NewCars extends Model
     public function bodyType()
     {
         return $this->belongsTo(BodyType::class, 'body_type_id');
+    }
+
+    public function brand()
+    {
+        return $this->belongsTo(Brand::class, 'brand_id');
     }
     public function carVarients()
     {

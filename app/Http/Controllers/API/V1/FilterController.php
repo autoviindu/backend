@@ -381,24 +381,63 @@ class FilterController extends Controller
         Log::info('Car filter API called', [
             'filters' => $request->all(),
         ]);
+        
         $query = NewCars::with([
-            'carVarients',
+            'carVarients.powertrain',
             'bodyType',
-            'images'
+            'images' => function ($q) {
+                $q->where('is_primary', true)->orWhere('type', 'exterior');
+            }
         ]);
+
+        // --- Search Filter ---
+        if ($request->filled('search')) {
+            $search = $request->search;
+            $query->where(function ($q) use ($search) {
+                $q->where('brand', 'like', "%{$search}%")
+                  ->orWhere('model', 'like', "%{$search}%")
+                  ->orWhere('manufacture_company', 'like', "%{$search}%");
+            });
+        }
 
         // --- Basic Filters ---
         if ($request->filled('brand')) {
             $query->where('brand', $request->brand);
         }
+        
+        if ($request->filled('model')) {
+            $query->where('model', $request->model);
+        }
+        
         if ($request->filled('body_type')) {
-            $query->where('body_type_id', $request->body_type);
+            // Handle both ID and name for backward compatibility
+            if (is_numeric($request->body_type)) {
+                $query->where('body_type_id', $request->body_type);
+            } else {
+                $query->whereHas('bodyType', function ($q) use ($request) {
+                    $q->where('type', $request->body_type);
+                });
+            }
         }
-        if ($request->filled('car_type')) {
-            $query->where('car_type', $request->car_type);
+        
+        if ($request->filled('car_type') || $request->filled('fuel_type')) {
+            $fuelType = $request->fuel_type ?? $request->car_type;
+            $query->whereHas('carVarients.powertrain', function ($q) use ($fuelType) {
+                $q->where('fuel_type', $fuelType);
+            });
         }
-        if ($request->filled('manufacture_year')) {
-            $query->where('manufacture_year', $request->manufacture_year);
+        
+        if ($request->filled('year') || $request->filled('manufacture_year')) {
+            $year = $request->year ?? $request->manufacture_year;
+            $query->where('manufacture_year', $year);
+        }
+
+        if ($request->filled('condition')) {
+            // Add condition logic if you have this field
+            // For now, assume all cars are 'new' unless specified
+            if ($request->condition === 'used') {
+                $query->where('condition', 'used');
+            }
         }
 
         // --- Price Filtering based on Variant Price ---
@@ -413,37 +452,145 @@ class FilterController extends Controller
             });
         }
 
-        // --- Advanced Filters Example ---
-        if ($request->filled('is_featured')) {
-            $query->where('is_featured', $request->is_featured);
+        // --- Advanced Filters ---
+        if ($request->filled('featured') || $request->filled('is_featured')) {
+            $featured = $request->featured ?? $request->is_featured;
+            if ($featured === 'true' || $featured === true || $featured === 1) {
+                $query->where('is_featured', true);
+            }
         }
+        
         if ($request->filled('is_upcoming')) {
             $query->where('is_upcoming', $request->is_upcoming);
         }
-        if ($request->filled('payment_mode')) {
-            $query->where('payment_mode', $request->payment_mode);
+
+        // --- Features Filter ---
+        if ($request->filled('features')) {
+            $features = is_array($request->features) ? $request->features : explode(',', $request->features);
+            $query->whereHas('carVarients.CarPremiumFeatureValue.premiumFeature', function ($q) use ($features) {
+                $q->whereIn('feature_name', $features);
+            });
         }
-        // ...add more advanced filters as needed...
 
-        // Pagination (optional)
-        $cars = $query->paginate($request->get('per_page', 9));
+        // --- Sorting ---
+        $sortBy = $request->get('sort_by', 'popularity');
+        switch ($sortBy) {
+            case 'price_asc':
+                $query->join('car_varients as cv', 'new_cars.id', '=', 'cv.car_id')
+                      ->orderBy('cv.price', 'asc')
+                      ->select('new_cars.*')
+                      ->distinct();
+                break;
+            case 'price_desc':
+                $query->join('car_varients as cv', 'new_cars.id', '=', 'cv.car_id')
+                      ->orderBy('cv.price', 'desc')
+                      ->select('new_cars.*')
+                      ->distinct();
+                break;
+            case 'year_desc':
+                $query->orderBy('manufacture_year', 'desc');
+                break;
+            case 'year_asc':
+                $query->orderBy('manufacture_year', 'asc');
+                break;
+            case 'popularity':
+            default:
+                $query->orderByDesc('popularity_score')
+                      ->orderBy('created_at', 'desc');
+                break;
+        }
 
-        // Optional: Format data for frontend
-        $cars->getCollection()->transform(function ($car) {
-            $img = $car->images->where('is_primary', 1)->first() ?? $car->images->first();
+        // --- Pagination ---
+        $perPage = $request->get('limit', $request->get('per_page', 12));
+        $page = $request->get('page', 1);
+        
+        $cars = $query->paginate($perPage, ['*'], 'page', $page);
+
+        // --- Format data for frontend ---
+        $formattedCars = $cars->getCollection()->map(function ($car) {
+            // Get primary image or first exterior image
+            $primaryImage = $car->images->where('is_primary', true)->first();
+            $exteriorImage = $car->images->where('type', 'exterior')->first();
+            $img = $primaryImage ?? $exteriorImage ?? $car->images->first();
+
+            // Get price range from variants
+            $variantPrices = $car->carVarients->pluck('price')->filter()->toArray();
+            $maxPrice = count($variantPrices) ? max($variantPrices) : 0;
+            $minPrice = count($variantPrices) > 1 ? min($variantPrices) : null;
+
+            // Get fuel type from first variant
+            $fuelType = $car->carVarients->first()?->powertrain?->fuel_type ?? 'Petrol';
+            
             return [
                 'id' => $car->id,
                 'brand' => $car->brand,
                 'model' => $car->model,
-                'car_type' => $car->car_type,
-                'body_type' => $car->bodyType->type ?? null,
-                'is_upcoming' => $car->is_upcoming,
-                'image' => $img ? asset('storage/' . $img->url) : null,
+                'year' => $car->manufacture_year ?? 2023,
+                'price' => $maxPrice,
+                'originalPrice' => $minPrice,
+                'bodyType' => $car->bodyType?->type ?? '',
+                'fuelType' => $fuelType,
+                'transmission' => 'Manual', // Default - you might want to get this from variants
+                'condition' => 'new', // Default - add this field to your database if needed
+                'engine' => null, // Add engine info if available
+                'mileage' => null, // Add mileage if available
+                'images' => $img ? [url('storage/' . $img->url)] : ['/placeholder-car.jpg'],
+                'features' => [], // Add features if needed
                 'slug' => $car->slug,
-                'price' => $car->carVarients->max('price') ?? 0,
+                'isUpcoming' => (bool) $car->is_upcoming,
+                'isFeatured' => (bool) $car->is_featured,
+                'dealerInfo' => null, // Add dealer info if available
             ];
         });
 
-        return response()->json($cars);
+        // --- Generate filter options with counts (if requested) ---
+        $filterOptions = null;
+        if ($request->get('include_counts', false)) {
+            // This would be expensive, so consider caching
+            $filterOptions = [
+                'brands' => \App\Models\Brand::withCount('cars')->get()->map(function ($brand) {
+                    return [
+                        'id' => $brand->id,
+                        'name' => $brand->name,
+                        'count' => $brand->cars_count,
+                    ];
+                }),
+                // Add more filter options as needed
+            ];
+        }
+
+        // --- Return response in expected format ---
+        return response()->json([
+            'cars' => $formattedCars->values(),
+            'total' => $cars->total(),
+            'page' => $cars->currentPage(),
+            'totalPages' => $cars->lastPage(),
+            'filters' => [
+                'appliedCount' => $this->countAppliedFilters($request),
+                'availableOptions' => $filterOptions,
+            ],
+        ]);
+    }
+
+    /**
+     * Count applied filters for frontend display
+     */
+    private function countAppliedFilters(Request $request)
+    {
+        $count = 0;
+        $filterFields = ['search', 'brand', 'model', 'body_type', 'fuel_type', 'year', 'condition', 'features'];
+        
+        foreach ($filterFields as $field) {
+            if ($request->filled($field)) {
+                $count++;
+            }
+        }
+        
+        // Check price range
+        if ($request->filled('min_price') || $request->filled('max_price')) {
+            $count++;
+        }
+        
+        return $count;
     }
 }
