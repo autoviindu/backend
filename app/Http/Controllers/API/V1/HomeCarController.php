@@ -30,7 +30,7 @@ class HomeCarController extends Controller
 
         // 2. Cars grouped by body type
         $carsByBodyType = Cache::remember('cars_by_body_type_v2', 3600, function () use ($bodyTypes, $getVariantPrices) {
-            return NewCars::with(['bodyType', 'primaryImages', 'carVarients'])
+            return NewCars::with(['bodyType', 'primaryImages', 'carVarients', 'brandRelation'])
                 ->whereIn('body_type_id', $bodyTypes)
                 ->orderBy('created_at', 'desc')
                 ->get()
@@ -43,7 +43,7 @@ class HomeCarController extends Controller
                         return [
                             'id' => $car->id,
                             'body_type' => optional($car->bodyType)->type ?? '',
-                            'brand' => $car->brand,
+                            'brand' => $car->brandRelation?->name ?? $car->brand,
                             'model' => $car->model,
                             'car_type' => $car->car_type,
                             'highestPrice' => $highestPrice,
@@ -57,7 +57,7 @@ class HomeCarController extends Controller
 
         // 3. Cars by popularity
         $carsByPopularity = Cache::remember('cars_by_popularity_v2', 3600, function () use ($getVariantPrices) {
-            return NewCars::with(['bodyType', 'primaryImages', 'carVarients'])
+            return NewCars::with(['bodyType', 'primaryImages', 'carVarients', 'brandRelation'])
                 ->orderByDesc('popularity_score')
                 ->limit(10)
                 ->get()
@@ -81,7 +81,7 @@ class HomeCarController extends Controller
 
         // 4. Latest cars
         $latestCars = Cache::remember('latest_cars_v2', 3600, function () use ($getVariantPrices) {
-            return NewCars::with(['bodyType', 'primaryImages', 'carVarients'])
+            return NewCars::with(['bodyType', 'primaryImages', 'carVarients', 'brandRelation'])
                 ->orderBy('created_at', 'desc')
                 ->limit(10)
                 ->get()
@@ -105,7 +105,7 @@ class HomeCarController extends Controller
 
         // 5. Electric cars
         $electricCars = Cache::remember('electric_cars_v2', 3600, function () use ($getVariantPrices) {
-            return NewCars::with(['bodyType', 'primaryImages', 'carVarients'])
+            return NewCars::with(['bodyType', 'primaryImages', 'carVarients', 'brandRelation'])
                 ->where('car_type', 'Electric')
                 ->limit(10)
                 ->get()
@@ -129,7 +129,7 @@ class HomeCarController extends Controller
 
         // 6. Upcoming cars
         $upcomingCars = Cache::remember('upcoming_cars_v2', 3600, function () use ($getVariantPrices) {
-            return NewCars::with(['bodyType', 'primaryImages', 'carVarients'])
+            return NewCars::with(['bodyType', 'primaryImages', 'carVarients', 'brandRelation'])
                 ->whereNotNull('launch_date')
                 ->where('launch_date', '>', now())
                 ->orderBy('launch_date', 'asc')

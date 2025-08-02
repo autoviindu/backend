@@ -33,16 +33,71 @@ use App\Models\CarContent;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\DB;
+use App\Http\Resources\CarResource;
 
 class AdminCarController extends Controller
 {
+    /**
+     * GET /admin/cars/for-blogs
+     * Get available cars for blog association
+     */
+    public function getCarsForBlog(Request $request)
+    {
+        $query = Car::with('brandRelation')
+            ->select('id', 'brand', 'brand_id', 'model', 'slug', 'status', 'manufacture_year')
+            ->where('status', 'published')
+            ->orderBy('brand')
+            ->orderBy('model');
+
+        // Search functionality
+        if ($request->has('search') && !empty($request->search)) {
+            $searchTerm = $request->search;
+            $query->where(function ($q) use ($searchTerm) {
+                $q->where('brand', 'like', "%{$searchTerm}%")
+                  ->orWhere('model', 'like', "%{$searchTerm}%")
+                  ->orWhereHas('brandRelation', function ($br) use ($searchTerm) {
+                      $br->where('name', 'like', "%{$searchTerm}%");
+                  });
+            });
+        }
+
+        // Pagination
+        $perPage = min($request->get('per_page', 20), 50);
+        $cars = $query->paginate($perPage);
+
+        return response()->json([
+            'cars' => $cars->getCollection()->map(function ($car) {
+                $brandName = $car->brandRelation?->name ?? $car->brand;
+                return [
+                    'id' => $car->id,
+                    'brand' => $brandName,
+                    'model' => $car->model,
+                    'display_name' => $brandName . ' ' . $car->model . ' (' . $car->manufacture_year . ')',
+                    'slug' => $car->slug,
+                    'year' => $car->manufacture_year,
+                ];
+            }),
+            'pagination' => [
+                'current_page' => $cars->currentPage(),
+                'last_page' => $cars->lastPage(),
+                'per_page' => $cars->perPage(),
+                'total' => $cars->total(),
+                'from' => $cars->firstItem(),
+                'to' => $cars->lastItem(),
+            ]
+        ]);
+    }
+
     /**
      * GET /admin/cars
      * Return cars with optional filtering and pagination
      */
     public function index(Request $request)
     {
-        $query = Car::query();
+        $query = Car::with(['bodyType', 'brandRelation'])
+            ->select('id', 'brand', 'brand_id', 'model', 'slug', 'manufacture_year', 
+                    'status', 'is_featured', 'popularity_score', 'body_type_id', 
+                    'car_type', 'created_at', 'updated_at');
 
         // Filter by status
         if ($request->has('filter')) {
@@ -53,7 +108,7 @@ class AdminCarController extends Controller
             }
         }
 
-        // Search by brand or model
+        // Search by brand or model (optimized with index)
         if ($request->has('search')) {
             $search = $request->search;
             $query->where(function ($q) use ($search) {
@@ -63,11 +118,10 @@ class AdminCarController extends Controller
         }
 
         // Pagination
-        $perPage = $request->input('per_page', 30);
+        $perPage = min($request->input('per_page', 30), 100); // Limit max per page
         $cars = $query->orderBy('created_at', 'desc')->paginate($perPage);
 
-        // Return paginator directly (NO get() or toArray())
-        return response()->json($cars);
+        return CarResource::collection($cars);
     }
 
     public function getBodyTypes(Request $request)
@@ -158,27 +212,35 @@ class AdminCarController extends Controller
      */
     public function getModels(Request $request)
     {
-        $query = Car::select('model', 'brand_id', 'brand')
-            ->distinct();
+        $baseQuery = Car::select('model', 'brand_id', 'brand');
             
         if ($request->has('brand_id')) {
-            $query->where('brand_id', $request->brand_id);
+            $baseQuery->where('brand_id', $request->brand_id);
         }
         
         if ($request->has('include_counts') && $request->include_counts) {
-            $models = $query->get()->map(function ($car, $index) {
-                return [
-                    'id' => $index + 1, // Temporary ID for frontend compatibility
-                    'name' => $car->model,
-                    'brand_id' => $car->brand_id,
-                    'count' => Car::where('model', $car->model)->where('brand_id', $car->brand_id)->count(),
-                ];
-            });
+            // Optimized: Use single query with GROUP BY to get counts
+            $modelsWithCounts = Car::select('model', 'brand_id', 'brand')
+                ->selectRaw('COUNT(*) as count')
+                ->when($request->has('brand_id'), function ($query) use ($request) {
+                    return $query->where('brand_id', $request->brand_id);
+                })
+                ->groupBy('model', 'brand_id', 'brand')
+                ->get()
+                ->map(function ($car, $index) {
+                    return [
+                        'id' => $index + 1,
+                        'name' => $car->model,
+                        'brand_id' => $car->brand_id,
+                        'count' => $car->count,
+                    ];
+                });
+            
+            return response()->json($modelsWithCounts);
         } else {
-            $models = $query->get();
+            $models = $baseQuery->distinct()->get();
+            return response()->json($models);
         }
-        
-        return response()->json($models);
     }
 
     /**
@@ -187,29 +249,35 @@ class AdminCarController extends Controller
      */
     public function getFuelTypes(Request $request)
     {
-        // Get fuel types from powertrains table linked to cars
-        $query = Powertrain::select('fuel_type')
-            ->distinct()
-            ->whereNotNull('fuel_type');
-            
         if ($request->has('include_counts') && $request->include_counts) {
-            $fuelTypes = $query->get()->map(function ($powertrain, $index) {
-                $count = Car::whereHas('carVarients.powertrain', function ($q) use ($powertrain) {
-                    $q->where('fuel_type', $powertrain->fuel_type);
-                })->count();
-                
-                return [
-                    'id' => $index + 1,
-                    'type' => $powertrain->fuel_type,
-                    'icon' => $this->getFuelTypeIcon($powertrain->fuel_type),
-                    'count' => $count,
-                ];
-            });
+            // Optimized: Use single JOIN query to get counts
+            $fuelTypeCounts = DB::table('new_cars')
+                ->join('car_varients', 'new_cars.id', '=', 'car_varients.car_id')
+                ->join('powertrains', 'car_varients.powertrain_id', '=', 'powertrains.id')
+                ->select('powertrains.fuel_type')
+                ->selectRaw('COUNT(DISTINCT new_cars.id) as count')
+                ->whereNotNull('powertrains.fuel_type')
+                ->groupBy('powertrains.fuel_type')
+                ->get()
+                ->map(function ($item, $index) {
+                    return [
+                        'id' => $index + 1,
+                        'type' => $item->fuel_type,
+                        'icon' => $this->getFuelTypeIcon($item->fuel_type),
+                        'count' => $item->count,
+                    ];
+                });
+            
+            return response()->json($fuelTypeCounts);
         } else {
-            $fuelTypes = $query->get();
+            $fuelTypes = Powertrain::select('fuel_type')
+                ->distinct()
+                ->whereNotNull('fuel_type')
+                ->orderBy('fuel_type')
+                ->get();
+            
+            return response()->json($fuelTypes);
         }
-        
-        return response()->json($fuelTypes);
     }
 
     /**

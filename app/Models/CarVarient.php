@@ -8,7 +8,8 @@ class CarVarient extends Model
 {
     protected $fillable = [
         'car_id',
-        'varient_name',
+        'variant_name',
+        'powertrain_id',
         'price',
         'is_available_in_nepal'
     ];
@@ -16,6 +17,16 @@ class CarVarient extends Model
     public function car()
     {
         return $this->belongsTo(NewCars::class, 'car_id');
+    }
+
+    public function powertrain()
+    {
+        return $this->belongsTo(Powertrain::class, 'powertrain_id');
+    }
+
+    public function images()
+    {
+        return $this->hasMany(Images::class, 'variant_id');
     }
     public function CarChassisSpec()
     {
@@ -83,11 +94,6 @@ class CarVarient extends Model
     public function IceTransmissionAndDrivetrain()
     {
         return $this->hasOne(IceTransmissionAndDrivetrain::class, 'variant_id');
-    }
-
-    public function powertrain()
-    {
-        return $this->belongsTo(Powertrain::class, 'powertrain_id');
     }
 
     public function AdasFeature()

@@ -34,7 +34,7 @@ class NewCars extends Model
         return $this->belongsTo(BodyType::class, 'body_type_id');
     }
 
-    public function brand()
+    public function brandRelation()
     {
         return $this->belongsTo(Brand::class, 'brand_id');
     }
@@ -78,8 +78,8 @@ class NewCars extends Model
     }
 
     public function primaryImage() {
-    return $this->images()->where('is_primary', 1);
-}
+        return $this->hasOne(Images::class, 'car_id')->where('is_primary', 1);
+    }
 
 
 }

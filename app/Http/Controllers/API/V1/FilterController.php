@@ -4,6 +4,7 @@ namespace App\Http\Controllers\API\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\NewCars;
+use App\Models\Blog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -76,7 +77,7 @@ class FilterController extends Controller
         return [
             'id' => $car->id,
             'body_type' => optional($car->bodyType)->type ?? '',
-            'brand' => $car->brand,
+            'brand' => $car->brandRelation?->name ?? $car->brand,
             'model' => $car->model,
             'car_type' => $car->car_type,
             'highestPrice' => $highestPrice,
@@ -89,8 +90,9 @@ class FilterController extends Controller
     {
         // Get the categories collection (should already be eager loaded for best performance)
         $categories = $blog->categories;
+        $tags = $blog->tags;
 
-        // Pick category: news > reviews > any
+        // Pick primary category: news > reviews > any
         $mainCategory = $categories->first(function ($cat) {
             return strtolower($cat->slug) === 'news';
         }) ?: $categories->first(function ($cat) {
@@ -103,20 +105,50 @@ class FilterController extends Controller
                 'id' => $mainCategory->id,
                 'name' => $mainCategory->name,
                 'slug' => $mainCategory->slug,
+                'color' => $mainCategory->color,
             ];
         }
+
+        // Map all categories
+        $allCategories = $categories->map(function ($cat) {
+            return [
+                'id' => $cat->id,
+                'name' => $cat->name,
+                'slug' => $cat->slug,
+                'color' => $cat->color,
+            ];
+        })->values();
+
+        // Map all tags
+        $allTags = $tags->map(function ($tag) {
+            return [
+                'id' => $tag->id,
+                'name' => $tag->name,
+                'slug' => $tag->slug,
+                'color' => $tag->color,
+            ];
+        })->values();
 
         return [
             'id' => $blog->id,
             'title' => $blog->title,
             'slug' => $blog->slug,
-            'excerpt' => $blog->excerpt,
+            'excerpt' => $blog->excerpt ?: $blog->getExcerptOrContentAttribute(),
             'cover_image' => $blog->cover_image ? url('storage/' . $blog->cover_image) : null,
-            'type' => $blog->type, // article, review, news, video, external
-            'author' => $blog->user?->name ?? 'Unknown',
-            'published_at' => $blog->created_at->format('M d, Y'),
+            'type' => $blog->type, // article, review, news, guide, video
+            'status' => $blog->status,
+            'featured' => $blog->featured,
+            'view_count' => $blog->view_count,
+            'reading_time' => $blog->reading_time,
+            'author_name' => $blog->author_name ?? $blog->user?->name ?? 'Unknown',
+            'published_at' => $blog->published_at ? $blog->published_at->format('M d, Y') : $blog->created_at->format('M d, Y'),
+            'created_at' => $blog->created_at->format('M d, Y'),
             'external_url' => $blog->external_url,
-            'category' => $blogCategory, // Only one category, best match
+            'category' => $blogCategory, // Primary category for compatibility
+            'categories' => $allCategories, // All categories
+            'tags' => $allTags, // All tags
+            'seo_title' => $blog->seo_title,
+            'seo_description' => $blog->seo_description,
         ];
     }
 
@@ -124,6 +156,7 @@ class FilterController extends Controller
     {
         $car = NewCars::with([
             'bodyType:id,type',
+            'brandRelation:id,name',
             'images:id,car_id,type,alt_text,url',
             'carContents' => function ($q) {
                 $q->orderBy('display_order');
@@ -151,6 +184,7 @@ class FilterController extends Controller
             'iceWarrantyAndAssistance',
             'blogs' => function ($q) {
                 $q->where('status', 'published')
+                    ->with(['categories', 'tags', 'user'])
                     ->orderBy('created_at', 'desc');
             }
         ])
@@ -175,13 +209,13 @@ class FilterController extends Controller
 
         [$highestPrice, $lowestPrice] = $this->getVariantPrices($car);
 
-        $featuredCars = NewCars::with(['bodyType:id,type', 'images:id,car_id,url,type', 'carVarients:id,car_id,price'])
+        $featuredCars = NewCars::with(['bodyType:id,type', 'brandRelation:id,name', 'images:id,car_id,url,type', 'carVarients:id,car_id,price'])
             ->orderBy('created_at', 'desc')
             ->limit(3)
             ->get()
             ->map(fn($c) => $this->mapSimpleCar($c))->values();
 
-        $similarCars = NewCars::with(['bodyType:id,type', 'images:id,car_id,url,type', 'carVarients:id,car_id,price'])
+        $similarCars = NewCars::with(['bodyType:id,type', 'brandRelation:id,name', 'images:id,car_id,url,type', 'carVarients:id,car_id,price'])
             ->where('id', '!=', $car->id)
             ->where('car_type', $carType)
             ->where('body_type_id', $body_type_id)
@@ -215,7 +249,7 @@ class FilterController extends Controller
         // Main API response
         return response()->json([
             'id' => $car->id,
-            'brand' => $car->brand,
+            'brand' => $car->brandRelation?->name ?? $car->brand,
             'model' => $car->model,
             'manufacture_year' => $car->manufacture_year,
             'manufacture_company' => $car->manufacture_company,
@@ -250,6 +284,7 @@ class FilterController extends Controller
         // Get cars
         $leftCar = NewCars::with([
             'bodyType',
+            'brandRelation',
             'carVarients.CarChassisSpec',
             'carVarients.CarComfortConvenience',
             'carVarients.CarDimension',
@@ -274,6 +309,7 @@ class FilterController extends Controller
 
         $rightCar = NewCars::with([
             'bodyType',
+            'brandRelation',
             'carVarients.CarChassisSpec',
             'carVarients.CarComfortConvenience',
             'carVarients.CarDimension',
@@ -304,7 +340,7 @@ class FilterController extends Controller
             $carType = $car->car_type;
             $carVariants = $car->carVarients->map(fn($v) => $this->mapVariant($v, $carType))->values();
             return [
-                'brand' => $car->brand,
+                'brand' => $car->brandRelation?->name ?? $car->brand,
                 'model' => $car->model,
                 'manufacture_year' => $car->manufacture_year,
                 'manufacture_company' => $car->manufacture_company,
@@ -345,7 +381,8 @@ class FilterController extends Controller
             'images' => function ($query) {
                 $query->where('type', 'exterior');
             },
-            'carVarients'
+            'carVarients',
+            'brandRelation'
         ])->get();
 
         $list = $cars->map(function ($car) {
@@ -358,7 +395,7 @@ class FilterController extends Controller
 
             return [
                 'id' => $car->id,
-                'brand' => $car->brand,
+                'brand' => $car->brandRelation?->name ?? $car->brand,
                 'model' => $car->model,
                 'slug' => $car->slug,
                 'cover_image' => $coverImage,
@@ -385,6 +422,7 @@ class FilterController extends Controller
         $query = NewCars::with([
             'carVarients.powertrain',
             'bodyType',
+            'brandRelation',
             'images' => function ($q) {
                 $q->where('is_primary', true)->orWhere('type', 'exterior');
             }
@@ -395,6 +433,9 @@ class FilterController extends Controller
             $search = $request->search;
             $query->where(function ($q) use ($search) {
                 $q->where('brand', 'like', "%{$search}%")
+                  ->orWhereHas('brandRelation', function ($br) use ($search) {
+                      $br->where('name', 'like', "%{$search}%");
+                  })
                   ->orWhere('model', 'like', "%{$search}%")
                   ->orWhere('manufacture_company', 'like', "%{$search}%");
             });
@@ -402,7 +443,12 @@ class FilterController extends Controller
 
         // --- Basic Filters ---
         if ($request->filled('brand')) {
-            $query->where('brand', $request->brand);
+            $query->where(function ($q) use ($request) {
+                $q->where('brand', $request->brand)
+                  ->orWhereHas('brandRelation', function ($br) use ($request) {
+                      $br->where('name', $request->brand);
+                  });
+            });
         }
         
         if ($request->filled('model')) {
@@ -523,7 +569,7 @@ class FilterController extends Controller
             
             return [
                 'id' => $car->id,
-                'brand' => $car->brand,
+                'brand' => $car->brandRelation?->name ?? $car->brand,
                 'model' => $car->model,
                 'year' => $car->manufacture_year ?? 2023,
                 'price' => $maxPrice,
@@ -592,5 +638,45 @@ class FilterController extends Controller
         }
         
         return $count;
+    }
+
+    /**
+     * Get blogs for a specific car
+     */
+    public function getCarBlogs(string $brand, string $model)
+    {
+        $car = NewCars::with('brandRelation')->where('slug', "{$brand}-{$model}")->first();
+        
+        if (!$car) {
+            return response()->json(['message' => 'Car not found'], 404);
+        }
+
+        $blogs = $car->blogs()
+            ->where('status', 'published')
+            ->with(['categories', 'tags', 'user'])
+            ->orderBy('created_at', 'desc')
+            ->paginate(10);
+
+        $transformedBlogs = $blogs->getCollection()->map(function ($blog) {
+            return $this->mapBlog($blog);
+        });
+
+        return response()->json([
+            'car' => [
+                'id' => $car->id,
+                'brand' => $car->brandRelation?->name ?? $car->brand,
+                'model' => $car->model,
+                'slug' => $car->slug,
+            ],
+            'blogs' => $transformedBlogs,
+            'pagination' => [
+                'current_page' => $blogs->currentPage(),
+                'last_page' => $blogs->lastPage(),
+                'per_page' => $blogs->perPage(),
+                'total' => $blogs->total(),
+                'from' => $blogs->firstItem(),
+                'to' => $blogs->lastItem(),
+            ]
+        ]);
     }
 }

@@ -194,7 +194,7 @@ class AuthController extends Controller
             ]);
         } catch (\Tymon\JWTAuth\Exceptions\TokenExpiredException $e) {
             return response()->json(['message' => 'Token expired'], 401);
-        } catch (\Tymon\JWTAuth\Exceptions\JWTException $e) {
+        } catch (JWTException $e) {
             return response()->json(['message' => 'Token invalid or absent'], 401);
         }
     }
