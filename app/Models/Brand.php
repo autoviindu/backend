@@ -30,6 +30,14 @@ class Brand extends Model
     }
 
     /**
+     * Get all used cars for this brand
+     */
+    public function usedCars()
+    {
+        return $this->hasMany(UsedCars::class, 'brand_id');
+    }
+
+    /**
      * Get the full logo URL
      */
     public function getLogoUrlAttribute()

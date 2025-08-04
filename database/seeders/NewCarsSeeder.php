@@ -9,6 +9,7 @@ use App\Models\CarVarient;
 use App\Models\CarVarientColors;
 use App\Models\BodyType;
 use App\Models\Powertrain;
+use App\Models\Brand;
 use App\Models\CarDimension;
 use App\Models\CarChassisSpec;
 use App\Models\CarSafetyFeature;
@@ -46,6 +47,9 @@ class NewCarsSeeder extends Seeder
 
         $bodyTypeIds = BodyType::pluck('id')->toArray();
         $powertrainIds = Powertrain::pluck('id')->toArray();
+        
+        // Get brand IDs from the brands table
+        $brandIds = Brand::whereIn('name', $brands)->pluck('id', 'name')->toArray();
 
         // --- Premium Features ---
         $featureDefs = [
@@ -91,17 +95,26 @@ class NewCarsSeeder extends Seeder
         $totalCars = 100;
         $pickedPairs = array_slice($allPairs, 0, $totalCars);
 
-        foreach ($pickedPairs as [$brand, $model]) {
-            $slug = strtolower("$brand-$model");
+        foreach ($pickedPairs as [$brandName, $model]) {
+            $slug = strtolower("$brandName-$model");
             $carType = $carTypes[array_rand($carTypes)];
+            
+            // Get the brand_id from the brandIds array
+            $brandId = $brandIds[$brandName] ?? null;
+            
+            // Skip if brand doesn't exist in database
+            if (!$brandId) {
+                continue;
+            }
+            
             $car = NewCars::create([
-                'brand' => $brand,
+                'brand_id' => $brandId,
                 'model' => $model,
                 'slug' => $slug,
                 'body_type_id' => $bodyTypeIds[array_rand($bodyTypeIds)],
                 'car_type' => $carType,
                 'manufacture_year' => rand(2020, 2024),
-                'manufacture_company' => $brand . " Motors",
+                'manufacture_company' => $brandName . " Motors",
                 'descriptions' => 'Sample car for seeding.',
                 'warranty_period' => rand(2, 5) . ' years / 100,000 km',
                 'payment_mode' => 'Cash',
@@ -145,7 +158,7 @@ class NewCarsSeeder extends Seeder
                 'type' => 'showcase',
                 'url' => "new-cars/pramary-car-showcase/primary_main.jpg",
                 'is_primary' => true,
-                'alt_text' => "Showcase image for $brand $model",
+                'alt_text' => "Showcase image for $brandName $model",
             ]);
 
             // -- Variants for each car --
@@ -161,14 +174,14 @@ class NewCarsSeeder extends Seeder
                         [
                             "type" => "header",
                             "data" => [
-                                "text" => "Feature Highlight #$i for {$car->model}",
+                                "text" => "Feature Highlight #$i for $model",
                                 "level" => 2
                             ]
                         ],
                         [
                             "type" => "paragraph",
                             "data" => [
-                                "text" => "This is a detailed description for highlight $i of the {$car->brand} {$car->model}."
+                                "text" => "This is a detailed description for highlight $i of the $brandName $model."
                             ]
                         ],
                         [
@@ -185,7 +198,7 @@ class NewCarsSeeder extends Seeder
                 CarContent::create([
                     'car_id' => $car->id,
                     'type' => 'text',
-                    'title' => "Highlight $i: {$car->brand} {$car->model}",
+                    'title' => "Highlight $i: $brandName $model",
                     'content' => $editorJsContent,
                     'video_url' => null,
                     'display_order' => $i,
@@ -196,7 +209,7 @@ class NewCarsSeeder extends Seeder
             CarContent::create([
                     'car_id' => $car->id,
                     'type' => 'video',
-                    'title' => "Highlight $i: {$car->brand} {$car->model} Video",
+                    'title' => "Video: $brandName $model",
                     'content' => null,
                     'video_url' => "https://www.youtube.com/watch?v=MGwiCtsbB6k&list=RDMGwiCtsbB6k&start_radio=1",
                     'display_order' => 6,

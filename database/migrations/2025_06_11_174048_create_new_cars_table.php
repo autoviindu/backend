@@ -14,7 +14,6 @@ return new class extends Migration
         Schema::create('new_cars', function (Blueprint $table) {
             $table->id();
 
-            $table->string('brand');
             $table->string('model');
             $table->string('slug')->unique();
             $table->year('manufacture_year');

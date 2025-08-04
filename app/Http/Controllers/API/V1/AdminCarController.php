@@ -44,17 +44,15 @@ class AdminCarController extends Controller
     public function getCarsForBlog(Request $request)
     {
         $query = Car::with('brandRelation')
-            ->select('id', 'brand', 'brand_id', 'model', 'slug', 'status', 'manufacture_year')
+            ->select('id', 'brand_id', 'model', 'slug', 'status', 'manufacture_year')
             ->where('status', 'published')
-            ->orderBy('brand')
             ->orderBy('model');
 
         // Search functionality
         if ($request->has('search') && !empty($request->search)) {
             $searchTerm = $request->search;
             $query->where(function ($q) use ($searchTerm) {
-                $q->where('brand', 'like', "%{$searchTerm}%")
-                  ->orWhere('model', 'like', "%{$searchTerm}%")
+                $q->where('model', 'like', "%{$searchTerm}%")
                   ->orWhereHas('brandRelation', function ($br) use ($searchTerm) {
                       $br->where('name', 'like', "%{$searchTerm}%");
                   });
@@ -67,7 +65,7 @@ class AdminCarController extends Controller
 
         return response()->json([
             'cars' => $cars->getCollection()->map(function ($car) {
-                $brandName = $car->brandRelation?->name ?? $car->brand;
+                $brandName = $car->brandRelation?->name ?? 'Unknown Brand';
                 return [
                     'id' => $car->id,
                     'brand' => $brandName,
@@ -95,7 +93,7 @@ class AdminCarController extends Controller
     public function index(Request $request)
     {
         $query = Car::with(['bodyType', 'brandRelation'])
-            ->select('id', 'brand', 'brand_id', 'model', 'slug', 'manufacture_year', 
+            ->select('id', 'brand_id', 'model', 'slug', 'manufacture_year', 
                     'status', 'is_featured', 'popularity_score', 'body_type_id', 
                     'car_type', 'created_at', 'updated_at');
 
@@ -113,7 +111,9 @@ class AdminCarController extends Controller
             $search = $request->search;
             $query->where(function ($q) use ($search) {
                 $q->where('model', 'like', "%{$search}%")
-                    ->orWhere('brand', 'like', "%{$search}%");
+                    ->orWhereHas('brandRelation', function ($br) use ($search) {
+                        $br->where('name', 'like', "%{$search}%");
+                    });
             });
         }
 
@@ -212,33 +212,41 @@ class AdminCarController extends Controller
      */
     public function getModels(Request $request)
     {
-        $baseQuery = Car::select('model', 'brand_id', 'brand');
+        $baseQuery = Car::select('model', 'brand_id');
             
         if ($request->has('brand_id')) {
             $baseQuery->where('brand_id', $request->brand_id);
         }
         
         if ($request->has('include_counts') && $request->include_counts) {
-            // Optimized: Use single query with GROUP BY to get counts
-            $modelsWithCounts = Car::select('model', 'brand_id', 'brand')
+            // Optimized: Use single query with GROUP BY and JOIN to get counts with brand names
+            $modelsWithCounts = Car::select('new_cars.model', 'new_cars.brand_id', 'brands.name as brand_name')
                 ->selectRaw('COUNT(*) as count')
+                ->leftJoin('brands', 'new_cars.brand_id', '=', 'brands.id')
                 ->when($request->has('brand_id'), function ($query) use ($request) {
-                    return $query->where('brand_id', $request->brand_id);
+                    return $query->where('new_cars.brand_id', $request->brand_id);
                 })
-                ->groupBy('model', 'brand_id', 'brand')
+                ->groupBy('new_cars.model', 'new_cars.brand_id', 'brands.name')
                 ->get()
                 ->map(function ($car, $index) {
                     return [
                         'id' => $index + 1,
                         'name' => $car->model,
                         'brand_id' => $car->brand_id,
+                        'brand_name' => $car->brand_name,
                         'count' => $car->count,
                     ];
                 });
             
             return response()->json($modelsWithCounts);
         } else {
-            $models = $baseQuery->distinct()->get();
+            $models = $baseQuery->with('brand:id,name')->distinct()->get()->map(function ($car) {
+                return [
+                    'model' => $car->model,
+                    'brand_id' => $car->brand_id,
+                    'brand_name' => $car->brand ? $car->brand->name : null,
+                ];
+            });
             return response()->json($models);
         }
     }
@@ -277,6 +285,43 @@ class AdminCarController extends Controller
                 ->get();
             
             return response()->json($fuelTypes);
+        }
+    }
+
+    /**
+     * GET /admin/years
+     * Get all manufacture years with counts for filtering
+     */
+    public function getYears(Request $request)
+    {
+        if ($request->has('include_counts') && $request->include_counts) {
+            // Optimized: Use single query to get counts
+            $yearCounts = Car::select('manufacture_year')
+                ->selectRaw('COUNT(*) as count')
+                ->whereNotNull('manufacture_year')
+                ->groupBy('manufacture_year')
+                ->orderBy('manufacture_year', 'desc') // Show newest years first
+                ->get()
+                ->map(function ($item, $index) {
+                    return [
+                        'id' => $index + 1,
+                        'year' => $item->manufacture_year,
+                        'count' => $item->count,
+                    ];
+                });
+            
+            return response()->json($yearCounts);
+        } else {
+            $years = Car::select('manufacture_year')
+                ->distinct()
+                ->whereNotNull('manufacture_year')
+                ->orderBy('manufacture_year', 'desc')
+                ->get()
+                ->map(function ($item) {
+                    return ['year' => $item->manufacture_year];
+                });
+            
+            return response()->json($years);
         }
     }
 
@@ -482,7 +527,6 @@ class AdminCarController extends Controller
             $car = Car::create([
                 'model' => $validated['model'],
                 'brand_id' => $validated['brand_id'],
-                'brand' => $brand->name, // Keep for backward compatibility
                 'slug' => $slug,
                 'manufacture_year' => $validated['manufacture_year'],
                 'manufacture_company' => $validated['manufacture_company'],
@@ -646,8 +690,8 @@ class AdminCarController extends Controller
         $car = Car::findOrFail($id);
 
         $validated = $request->validate([
-            'name' => 'sometimes|required|string|max:191',
-            'brand' => 'sometimes|required|string|max:100',
+            'model' => 'sometimes|required|string|max:191',
+            'brand_id' => 'sometimes|required|exists:brands,id',
             'status' => 'sometimes|required|in:published,draft',
             // Add other fields you allow editing
         ]);

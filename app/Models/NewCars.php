@@ -8,8 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 class NewCars extends Model
 {
     protected $fillable = [
-        'brand_id', // New foreign key to brands table
-        'brand', // Keep old field for backward compatibility during migration
+        'brand_id', // Foreign key to brands table
         'model',
         'slug',
         'price',
@@ -24,8 +23,8 @@ class NewCars extends Model
         'is_upcoming',
         'launch_date',
         'popularity_score',
-        'is_featured', // Assuming you want to add a featured flag
-        'status', // Added status field for car status
+        'is_featured',
+        'status',
     ];
 
 
@@ -34,9 +33,15 @@ class NewCars extends Model
         return $this->belongsTo(BodyType::class, 'body_type_id');
     }
 
-    public function brandRelation()
+    public function brand()
     {
         return $this->belongsTo(Brand::class, 'brand_id');
+    }
+
+    // Keep the old method for backward compatibility during migration
+    public function brandRelation()
+    {
+        return $this->brand();
     }
     public function carVarients()
     {

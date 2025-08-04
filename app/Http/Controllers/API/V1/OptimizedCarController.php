@@ -164,23 +164,22 @@ class OptimizedCarController extends Controller
             return NewCars::with(['brandRelation:id,name', 'bodyType:id,type'])
                 ->where(function ($query) use ($searchTerm) {
                     $query->where('model', 'LIKE', "%{$searchTerm}%")
-                          ->orWhere('brand', 'LIKE', "%{$searchTerm}%")
                           ->orWhereHas('brandRelation', function ($q) use ($searchTerm) {
                               $q->where('name', 'LIKE', "%{$searchTerm}%");
                           });
                 })
-                ->select(['id', 'brand_id', 'brand', 'model', 'slug', 'car_type', 'body_type_id'])
+                ->select(['id', 'brand_id', 'model', 'slug', 'car_type', 'body_type_id'])
                 ->limit(20)
                 ->get()
                 ->map(function ($car) {
                     return [
                         'id' => $car->id,
-                        'brand' => $car->brandRelation?->name ?? $car->brand,
+                        'brand' => $car->brandRelation?->name ?? 'Unknown Brand',
                         'model' => $car->model,
                         'slug' => $car->slug,
                         'type' => $car->car_type,
                         'body_type' => $car->bodyType?->type,
-                        'display_name' => ($car->brandRelation?->name ?? $car->brand) . ' ' . $car->model,
+                        'display_name' => ($car->brandRelation?->name ?? 'Unknown Brand') . ' ' . $car->model,
                     ];
                 });
         });
@@ -192,7 +191,7 @@ class OptimizedCarController extends Controller
     private function buildOptimizedQuery(Request $request)
     {
         $query = NewCars::with(['brandRelation:id,name', 'bodyType:id,type'])
-            ->select(['id', 'brand_id', 'brand', 'model', 'slug', 'manufacture_year', 'car_type', 'body_type_id', 'is_featured', 'popularity_score']);
+            ->select(['id', 'brand_id', 'model', 'slug', 'manufacture_year', 'car_type', 'body_type_id', 'is_featured', 'popularity_score']);
 
         // Apply filters efficiently
         if ($request->filled('brand_id')) {
@@ -261,12 +260,12 @@ class OptimizedCarController extends Controller
     {
         return NewCars::with(['brandRelation:id,name', 'bodyType:id,type'])
             ->where('is_featured', true)
-            ->select(['id', 'brand_id', 'brand', 'model', 'slug', 'car_type', 'body_type_id'])
+            ->select(['id', 'brand_id', 'model', 'slug', 'car_type', 'body_type_id'])
             ->limit(8)
             ->get()
             ->map(fn($car) => [
                 'id' => $car->id,
-                'brand' => $car->brandRelation?->name ?? $car->brand,
+                'brand' => $car->brandRelation?->name ?? 'Unknown Brand',
                 'model' => $car->model,
                 'slug' => $car->slug,
                 'type' => $car->car_type,
@@ -277,13 +276,13 @@ class OptimizedCarController extends Controller
     private function getLatestCars()
     {
         return NewCars::with(['brandRelation:id,name', 'bodyType:id,type'])
-            ->select(['id', 'brand_id', 'brand', 'model', 'slug', 'car_type', 'body_type_id', 'created_at'])
+            ->select(['id', 'brand_id', 'model', 'slug', 'car_type', 'body_type_id', 'created_at'])
             ->orderBy('created_at', 'desc')
             ->limit(8)
             ->get()
             ->map(fn($car) => [
                 'id' => $car->id,
-                'brand' => $car->brandRelation?->name ?? $car->brand,
+                'brand' => $car->brandRelation?->name ?? 'Unknown Brand',
                 'model' => $car->model,
                 'slug' => $car->slug,
                 'type' => $car->car_type,
@@ -294,13 +293,13 @@ class OptimizedCarController extends Controller
     private function getPopularCars()
     {
         return NewCars::with(['brandRelation:id,name', 'bodyType:id,type'])
-            ->select(['id', 'brand_id', 'brand', 'model', 'slug', 'car_type', 'body_type_id', 'popularity_score'])
+            ->select(['id', 'brand_id', 'model', 'slug', 'car_type', 'body_type_id', 'popularity_score'])
             ->orderByDesc('popularity_score')
             ->limit(8)
             ->get()
             ->map(fn($car) => [
                 'id' => $car->id,
-                'brand' => $car->brandRelation?->name ?? $car->brand,
+                'brand' => $car->brandRelation?->name ?? 'Unknown Brand',
                 'model' => $car->model,
                 'slug' => $car->slug,
                 'type' => $car->car_type,
@@ -312,12 +311,12 @@ class OptimizedCarController extends Controller
     {
         return NewCars::with(['brandRelation:id,name', 'bodyType:id,type'])
             ->where('car_type', 'Electric')
-            ->select(['id', 'brand_id', 'brand', 'model', 'slug', 'car_type', 'body_type_id'])
+            ->select(['id', 'brand_id', 'model', 'slug', 'car_type', 'body_type_id'])
             ->limit(8)
             ->get()
             ->map(fn($car) => [
                 'id' => $car->id,
-                'brand' => $car->brandRelation?->name ?? $car->brand,
+                'brand' => $car->brandRelation?->name ?? 'Unknown Brand',
                 'model' => $car->model,
                 'slug' => $car->slug,
                 'type' => $car->car_type,

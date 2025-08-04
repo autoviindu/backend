@@ -19,8 +19,10 @@ class StoreBrandRequest extends FormRequest
      */
     public function rules(): array
     {
+        $brandId = $this->route('brand') ? $this->route('brand')->id : null;
+        
         return [
-            'name' => 'required|string|max:100|unique:brands,name',
+            'name' => 'required|string|max:100|unique:brands,name,' . $brandId,
             'description' => 'nullable|string|max:1000',
             'country_of_origin' => 'nullable|string|max:100',
             'logo' => 'nullable|image|mimes:jpeg,png,jpg,gif,svg,webp|max:2048', // 2MB

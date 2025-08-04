@@ -12,4 +12,9 @@ class BodyType extends Model
     {
         return $this->hasMany(NewCars::class, 'body_type_id');
     }
+
+    public function usedCars()
+    {
+        return $this->hasMany(UsedCars::class, 'body_type_id');
+    }
 }

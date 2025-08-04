@@ -12,6 +12,11 @@ use App\Http\Controllers\API\V1\BlogTagController;
 use App\Http\Controllers\API\V1\UserController;
 use App\Http\Controllers\API\V1\AdminCarController; // Updated namespace
 use App\Http\Controllers\API\V1\PremiumFeatureController;
+use App\Http\Controllers\API\V1\HeroSectionController;
+use App\Http\Controllers\Admin\HeroSectionController as AdminHeroSectionController;
+use App\Http\Controllers\API\V1\UsedCarController;
+use App\Http\Controllers\Admin\UsedCarController as AdminUsedCarController;
+use App\Http\Controllers\API\V1\BrandController;
 
 Route::prefix('v1')->group(function () {
     // --- User Profile (uses JWT) ---
@@ -70,6 +75,40 @@ Route::prefix('v1')->group(function () {
             Route::get('/{id}', [BlogTagController::class, 'show']);
             Route::put('/{id}', [BlogTagController::class, 'update']);
             Route::delete('/{id}', [BlogTagController::class, 'destroy']);
+        });
+
+        // Hero sections admin routes
+        Route::prefix('admin/hero-sections')->group(function () {
+            Route::get('/', [AdminHeroSectionController::class, 'index']);
+            Route::post('/', [AdminHeroSectionController::class, 'store']);
+            Route::post('/bulk-action', [AdminHeroSectionController::class, 'bulkAction']);
+            Route::post('/reorder', [AdminHeroSectionController::class, 'reorder']);
+            Route::get('/{heroSection}', [AdminHeroSectionController::class, 'show']);
+            Route::put('/{heroSection}', [AdminHeroSectionController::class, 'update']);
+            Route::delete('/{heroSection}', [AdminHeroSectionController::class, 'destroy']);
+        });
+
+        // Used cars admin routes
+        Route::prefix('admin/used-cars')->group(function () {
+            Route::get('/', [AdminUsedCarController::class, 'index']);
+            Route::post('/', [AdminUsedCarController::class, 'store']);
+            Route::get('/stats', [AdminUsedCarController::class, 'stats']);
+            Route::post('/bulk-action', [AdminUsedCarController::class, 'bulkAction']);
+            Route::get('/{id}', [AdminUsedCarController::class, 'show']);
+            Route::put('/{id}', [AdminUsedCarController::class, 'update']);
+            Route::delete('/{id}', [AdminUsedCarController::class, 'destroy']);
+            Route::put('/{id}/status', [AdminUsedCarController::class, 'updateStatus']);
+        });
+
+        // Brand admin routes
+        Route::prefix('admin/brands')->group(function () {
+            Route::get('/', [BrandController::class, 'index']);
+            Route::post('/', [BrandController::class, 'store']);
+            Route::get('/with-car-counts', [BrandController::class, 'withCarCounts']);
+            Route::get('/{brand}', [BrandController::class, 'show']);
+            Route::put('/{brand}', [BrandController::class, 'update']);
+            Route::delete('/{brand}', [BrandController::class, 'destroy']);
+            Route::put('/{brand}/toggle-status', [BrandController::class, 'toggleStatus']);
         });
 
 
@@ -141,5 +180,23 @@ Route::prefix('v1')->group(function () {
     Route::get('/admin/body-types', [AdminCarController::class, 'getBodyTypes']);
     Route::get('/admin/models', [AdminCarController::class, 'getModels']);
     Route::get('/admin/fuel-types', [AdminCarController::class, 'getFuelTypes']);
+    Route::get('/admin/years', [AdminCarController::class, 'getYears']);
     Route::get('/admin/features', [AdminCarController::class, 'getFeatures']);
+    
+    // Hero sections API endpoints (public access for frontend)
+    Route::get('/hero-sections', [HeroSectionController::class, 'index']);
+    Route::get('/hero-sections/{heroSection}', [HeroSectionController::class, 'show']);
+    
+    // Used cars API endpoints (public access)
+    Route::prefix('used-cars')->group(function () {
+        Route::get('/', [UsedCarController::class, 'index']);
+        Route::get('/featured', [UsedCarController::class, 'featured']);
+        Route::get('/latest', [UsedCarController::class, 'latest']);
+        Route::get('/filters', [UsedCarController::class, 'filters']);
+        Route::get('/stats', [UsedCarController::class, 'stats']);
+        Route::get('/search', [UsedCarController::class, 'search']);
+        Route::get('/{slug}', [UsedCarController::class, 'show']);
+        Route::get('/{slug}/similar', [UsedCarController::class, 'similar']);
+        Route::post('/{slug}/inquire', [UsedCarController::class, 'inquire']);
+    });
 });

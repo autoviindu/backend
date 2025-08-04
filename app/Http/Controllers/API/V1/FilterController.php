@@ -77,7 +77,7 @@ class FilterController extends Controller
         return [
             'id' => $car->id,
             'body_type' => optional($car->bodyType)->type ?? '',
-            'brand' => $car->brandRelation?->name ?? $car->brand,
+            'brand' => $car->brandRelation?->name ?? 'Unknown Brand',
             'model' => $car->model,
             'car_type' => $car->car_type,
             'highestPrice' => $highestPrice,
@@ -249,7 +249,7 @@ class FilterController extends Controller
         // Main API response
         return response()->json([
             'id' => $car->id,
-            'brand' => $car->brandRelation?->name ?? $car->brand,
+            'brand' => $car->brandRelation?->name ?? 'Unknown Brand',
             'model' => $car->model,
             'manufacture_year' => $car->manufacture_year,
             'manufacture_company' => $car->manufacture_company,
@@ -340,7 +340,7 @@ class FilterController extends Controller
             $carType = $car->car_type;
             $carVariants = $car->carVarients->map(fn($v) => $this->mapVariant($v, $carType))->values();
             return [
-                'brand' => $car->brandRelation?->name ?? $car->brand,
+                'brand' => $car->brandRelation?->name ?? 'Unknown Brand',
                 'model' => $car->model,
                 'manufacture_year' => $car->manufacture_year,
                 'manufacture_company' => $car->manufacture_company,
@@ -395,7 +395,7 @@ class FilterController extends Controller
 
             return [
                 'id' => $car->id,
-                'brand' => $car->brandRelation?->name ?? $car->brand,
+                'brand' => $car->brandRelation?->name ?? 'Unknown Brand',
                 'model' => $car->model,
                 'slug' => $car->slug,
                 'cover_image' => $coverImage,
@@ -432,7 +432,7 @@ class FilterController extends Controller
         if ($request->filled('search')) {
             $search = $request->search;
             $query->where(function ($q) use ($search) {
-                $q->where('brand', 'like', "%{$search}%")
+                $q->where('model', 'like', "%{$search}%")
                   ->orWhereHas('brandRelation', function ($br) use ($search) {
                       $br->where('name', 'like', "%{$search}%");
                   })
@@ -444,8 +444,7 @@ class FilterController extends Controller
         // --- Basic Filters ---
         if ($request->filled('brand')) {
             $query->where(function ($q) use ($request) {
-                $q->where('brand', $request->brand)
-                  ->orWhereHas('brandRelation', function ($br) use ($request) {
+                $q->whereHas('brandRelation', function ($br) use ($request) {
                       $br->where('name', $request->brand);
                   });
             });
@@ -559,21 +558,25 @@ class FilterController extends Controller
             $exteriorImage = $car->images->where('type', 'exterior')->first();
             $img = $primaryImage ?? $exteriorImage ?? $car->images->first();
 
-            // Get price range from variants
+            // Get price from variants - show base variant price as main price
             $variantPrices = $car->carVarients->pluck('price')->filter()->toArray();
-            $maxPrice = count($variantPrices) ? max($variantPrices) : 0;
-            $minPrice = count($variantPrices) > 1 ? min($variantPrices) : null;
+            $basePrice = count($variantPrices) ? min($variantPrices) : 0; // Base/cheapest variant
+            $maxPrice = count($variantPrices) > 1 ? max($variantPrices) : null; // Top variant (if multiple)
 
             // Get fuel type from first variant
             $fuelType = $car->carVarients->first()?->powertrain?->fuel_type ?? 'Petrol';
             
             return [
                 'id' => $car->id,
-                'brand' => $car->brandRelation?->name ?? $car->brand,
+                'brand' => $car->brandRelation?->name ?? 'Unknown Brand',
                 'model' => $car->model,
                 'year' => $car->manufacture_year ?? 2023,
-                'price' => $maxPrice,
-                'originalPrice' => $minPrice,
+                'price' => $basePrice, // Show base variant price
+                'originalPrice' => $maxPrice, // Show top variant price if different
+                'priceRange' => count($variantPrices) > 1 ? [
+                    'min' => $basePrice,
+                    'max' => $maxPrice
+                ] : null,
                 'bodyType' => $car->bodyType?->type ?? '',
                 'fuelType' => $fuelType,
                 'transmission' => 'Manual', // Default - you might want to get this from variants
@@ -664,7 +667,7 @@ class FilterController extends Controller
         return response()->json([
             'car' => [
                 'id' => $car->id,
-                'brand' => $car->brandRelation?->name ?? $car->brand,
+                'brand' => $car->brandRelation?->name ?? 'Unknown Brand',
                 'model' => $car->model,
                 'slug' => $car->slug,
             ],

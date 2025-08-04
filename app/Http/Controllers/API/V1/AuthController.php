@@ -117,7 +117,7 @@ class AuthController extends Controller
             $rolesRequire2fa = ['superadmin', 'admin', 'moderator'];
 
             // --- 2FA required? ---
-            if (in_array($role, $rolesRequire2fa)) {
+            if (in_array($role, $rolesRequire2fa) && $user->two_factor_enabled) {
                 if (!$otp) {
                     // STEP 1: Don't provide JWT yet, require OTP
                     // Optionally: create a temp_token, store in cache/db, return for next step (for extra security)
