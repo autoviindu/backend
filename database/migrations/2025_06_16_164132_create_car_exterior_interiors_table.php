@@ -13,7 +13,7 @@ return new class extends Migration
     {
         Schema::create('car_exterior_interiors', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('variant_id')->constrained('car_varients')->onDelete('cascade');
+            $table->foreignId('variant_id')->constrained('car_variants')->onDelete('cascade');
             $table->string('headlamps')->nullable();                // Halogen / LED / Projector
             $table->string('tail_lamps')->nullable();               // Conventional / LED
             $table->string('interior_color_scheme')->nullable();    // Beige / Black / Dual-tone

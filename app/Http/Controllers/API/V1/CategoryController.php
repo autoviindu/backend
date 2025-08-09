@@ -5,6 +5,7 @@ namespace App\Http\Controllers\API\V1;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 
@@ -15,88 +16,61 @@ class CategoryController extends Controller
      */
     public function index(Request $request)
     {
-        try {
-            $query = Category::withBlogCount();
+        // Cache key based on request parameters
+        $cacheKey = 'categories_index_' . md5(serialize($request->only([
+            'search', 'status', 'sort_field', 'sort_direction', 'per_page', 'page'
+        ])));
+        
+        return Cache::remember($cacheKey, 900, function () use ($request) {
+            try {
+                // Optimized query with selective fields
+                $query = Category::select([
+                    'id', 'name', 'slug', 'description', 'color', 'is_active',
+                    'sort_order', 'created_at', 'updated_at'
+                ])->withBlogCount();
 
-            // Search functionality
-            if ($request->has('search') && !empty($request->search)) {
-                $searchTerm = $request->search;
-                $query->where(function ($q) use ($searchTerm) {
-                    $q->where('name', 'like', "%{$searchTerm}%")
-                      ->orWhere('description', 'like', "%{$searchTerm}%");
-                });
-            }
+                // Search functionality with index optimization
+                if ($request->filled('search')) {
+                    $searchTerm = $request->search;
+                    $query->where(function ($q) use ($searchTerm) {
+                        $q->where('name', 'like', "{$searchTerm}%")
+                          ->orWhere('description', 'like', "%{$searchTerm}%");
+                    });
+                }
 
-            // Filter by active status
-            if ($request->has('status') && $request->status !== '') {
-                $query->where('is_active', (bool) $request->status);
-            }
+                // Filter by active status
+                if ($request->has('status') && $request->status !== '') {
+                    $query->where('is_active', (bool) $request->status);
+                }
 
-            // Sorting
-            $sortField = $request->get('sort_field', 'sort_order');
-            $sortDirection = $request->get('sort_direction', 'asc');
-            
-            $allowedSortFields = ['name', 'created_at', 'updated_at', 'sort_order', 'blogs_count'];
-            if (in_array($sortField, $allowedSortFields)) {
-                if ($sortField === 'blogs_count') {
-                    $query->orderBy('blogs_count', $sortDirection);
-                } else {
+                // Optimized sorting
+                $sortField = $request->get('sort_field', 'sort_order');
+                $sortDirection = $request->get('sort_direction', 'asc');
+                
+                $allowedSortFields = ['name', 'created_at', 'updated_at', 'sort_order', 'blogs_count'];
+                if (in_array($sortField, $allowedSortFields)) {
                     $query->orderBy($sortField, $sortDirection);
                 }
-            }
 
-            // Pagination
-            $perPage = min($request->get('per_page', 15), 100);
-            $categories = $query->paginate($perPage);
-
-            // Transform the data
-            $transformedCategories = $categories->getCollection()->map(function ($category) {
-                return [
-                    'id' => $category->id,
-                    'name' => $category->name,
-                    'slug' => $category->slug,
-                    'description' => $category->description,
-                    'color' => $category->color,
-                    'icon' => $category->icon,
-                    'sort_order' => $category->sort_order,
-                    'is_active' => $category->is_active,
-                    'blogs_count' => $category->blogs_count ?? 0,
-                    'published_blogs_count' => $category->published_blogs_count ?? 0,
-                    'created_at' => $category->created_at->format('Y-m-d H:i:s'),
-                    'updated_at' => $category->updated_at->format('Y-m-d H:i:s'),
-                ];
-            });
-
-            return response()->json([
-                'categories' => $transformedCategories,
-                'pagination' => [
-                    'current_page' => $categories->currentPage(),
-                    'last_page' => $categories->lastPage(),
-                    'per_page' => $categories->perPage(),
-                    'total' => $categories->total(),
-                    'from' => $categories->firstItem(),
-                    'to' => $categories->lastItem(),
-                ]
-            ]);
-        } catch (\Exception $e) {
-            if (str_contains($e->getMessage(), "doesn't exist")) {
+                // Pagination
+                $perPage = min($request->get('per_page', 15), 100);
+                $categories = $query->paginate($perPage);
+                
                 return response()->json([
-                    'message' => 'Category tables not yet created. Please run migrations first.',
-                    'error' => 'Database tables missing',
-                    'migration_needed' => true,
-                    'categories' => [],
+                    'categories' => $categories->items(),
                     'pagination' => [
-                        'current_page' => 1,
-                        'last_page' => 1,
-                        'per_page' => 15,
-                        'total' => 0,
-                        'from' => null,
-                        'to' => null,
+                        'current_page' => $categories->currentPage(),
+                        'last_page' => $categories->lastPage(),
+                        'per_page' => $categories->perPage(),
+                        'total' => $categories->total(),
+                        'from' => $categories->firstItem(),
+                        'to' => $categories->lastItem(),
                     ]
-                ], 200);
+                ]);
+            } catch (\Exception $e) {
+                return response()->json(['error' => 'Failed to retrieve categories'], 500);
             }
-            throw $e;
-        }
+        });
     }
 
     /**
@@ -118,8 +92,8 @@ class CategoryController extends Controller
                 'is_active' => $category->is_active,
                 'blogs_count' => $category->blogs_count ?? 0,
                 'published_blogs_count' => $category->published_blogs_count ?? 0,
-                'created_at' => $category->created_at->format('Y-m-d H:i:s'),
-                'updated_at' => $category->updated_at->format('Y-m-d H:i:s'),
+                'created_at' => $category->created_at ? $category->created_at->format('Y-m-d H:i:s') : null,
+                'updated_at' => $category->updated_at ? $category->updated_at->format('Y-m-d H:i:s') : null,
             ]
         ]);
     }

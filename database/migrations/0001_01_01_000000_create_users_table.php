@@ -22,6 +22,9 @@ return new class extends Migration {
             $table->timestamps();
             $table->string('google2fa_secret')->nullable();
             $table->boolean('two_factor_enabled')->default(false);
+            
+            // Performance index
+            $table->index('email_verified_at');
         });
 
         Schema::create('password_reset_tokens', function (Blueprint $table) {

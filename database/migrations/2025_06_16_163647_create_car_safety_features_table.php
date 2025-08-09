@@ -23,7 +23,7 @@ return new class extends Migration
             $table->string('safety_rating')->nullable();                           // e.g., 4-Star Global NCAP
 
             $table->timestamps();
-            $table->foreignId('variant_id')->constrained('car_varients')->onDelete('cascade');
+            $table->foreignId('variant_id')->constrained('car_variants')->onDelete('cascade');
         });
     }
 

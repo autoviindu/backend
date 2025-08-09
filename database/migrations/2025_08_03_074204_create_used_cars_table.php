@@ -28,7 +28,7 @@ return new class extends Migration
             $table->foreignId('body_type_id')->constrained('body_types')->onDelete('cascade');
             $table->enum('powertrain', ['FWD', 'RWD', 'AWD', '4WD'])->nullable();
             $table->enum('transmission', ['Manual', 'Automatic', 'CVT', 'Semi-Automatic'])->nullable();
-            $table->enum('fuel_type', ['Petrol', 'Diesel', 'Electric', 'Hybrid', 'CNG', 'LPG'])->nullable();
+            $table->enum('fuel_type', ['Petrol', 'Diesel', 'Electric', 'Hybrid'])->nullable();
 
             // Condition & Usage (new for used cars)
             $table->unsignedInteger('odometer_reading'); // in km
@@ -81,6 +81,11 @@ return new class extends Migration
             $table->boolean('verified_seller')->default(false);
             $table->text('vehicle_history_report')->nullable();
             $table->text('description')->nullable();
+            
+            // AutoViindu verification fields
+            $table->boolean('is_verified')->default(false)->comment('AutoViindu verified car');
+            $table->timestamp('verified_at')->nullable()->comment('When car was verified by AutoViindu');
+            $table->string('verification_badge_url')->nullable()->comment('URL to verification badge image');
 
             // Status and metadata
             $table->enum('status', ['draft', 'published', 'sold', 'archived'])->default('draft');

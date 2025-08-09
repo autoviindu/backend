@@ -5,7 +5,9 @@ namespace App\Http\Controllers\API\V1;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Models\RequestTestDriveDetails;
+use App\Models\User;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class UserTestDriveRequest extends Controller
 {
@@ -70,6 +72,28 @@ class UserTestDriveRequest extends Controller
             'status' => RequestTestDriveDetails::STATUS_PENDING,
         ]);
 
+        // Get car details for notification
+        $car = DB::table('new_cars')
+            ->leftJoin('brands', 'new_cars.brand_id', '=', 'brands.id')
+            ->select('new_cars.model', 'brands.name as brand_name')
+            ->where('new_cars.id', $request->car_id)
+            ->first();
+
+        $carName = $car ? "{$car->brand_name} {$car->model}" : "Unknown Car";
+        
+        // Create admin notifications
+        $this->createAdminNotifications(
+            'new_request',
+            'New ' . ucfirst(str_replace('-', ' ', $requestType)) . ' Request',
+            "New {$requestType} request from {$request->full_name} for {$carName}",
+            [
+                'request_id' => $testDrive->id,
+                'request_type' => $requestType,
+                'car_name' => $carName,
+                'user_name' => $request->full_name
+            ]
+        );
+
         return response()->json([
             'message' => 'Request submitted successfully!',
             'data' => $testDrive
@@ -113,6 +137,7 @@ class UserTestDriveRequest extends Controller
         ]);
 
         $testDrive = RequestTestDriveDetails::findOrFail($id);
+        $oldStatus = $testDrive->status;
 
         $testDrive->status = $request->status;
 
@@ -122,10 +147,94 @@ class UserTestDriveRequest extends Controller
 
         $testDrive->save();
 
+        // Get car details for notification
+        $car = DB::table('new_cars')
+            ->leftJoin('brands', 'new_cars.brand_id', '=', 'brands.id')
+            ->select('new_cars.model', 'brands.name as brand_name')
+            ->where('new_cars.id', $testDrive->car_id)
+            ->first();
+
+        $carName = $car ? "{$car->brand_name} {$car->model}" : "Unknown Car";
+        
+        // Create user notification if status changed
+        if ($oldStatus !== $request->status) {
+            $this->createUserNotification(
+                $testDrive->user_id,
+                'request_' . $request->status,
+                'Request Status Updated',
+                "Your {$testDrive->requestType} request for {$carName} has been {$request->status}.",
+                [
+                    'request_id' => $testDrive->id,
+                    'old_status' => $oldStatus,
+                    'new_status' => $request->status,
+                    'car_name' => $carName
+                ]
+            );
+        }
+
         return response()->json([
             'message' => 'Test drive details updated successfully.',
             'data' => $testDrive
         ]);
+    }
+
+    // Helper method to create admin notifications
+    private function createAdminNotifications($type, $title, $message, $data = null)
+    {
+        try {
+            // Get admin users by finding users with 'admin' in their name or email
+            $adminUsers = User::where(function($query) {
+                $query->whereRaw("LOWER(name) LIKE '%admin%'")
+                      ->orWhereRaw("LOWER(email) LIKE '%admin%'")
+                      ->orWhere('id', '<=', 2); // Include first few users as admins
+            })->get();
+
+            foreach ($adminUsers as $admin) {
+                // Mark data as admin notification
+                $adminData = $data ? $data : [];
+                $adminData['is_admin_notification'] = true;
+                $adminData['notification_target'] = 'admin';
+                
+                DB::table('user_notifications')->insert([
+                    'user_id' => $admin->id,
+                    'type' => $type,
+                    'title' => $title,
+                    'message' => $message,
+                    'data' => json_encode($adminData),
+                    'is_read' => false,
+                    'created_at' => now(),
+                    'updated_at' => now()
+                ]);
+            }
+            
+            \Log::info('Created admin notifications for ' . $adminUsers->count() . ' admin users');
+        } catch (\Exception $e) {
+            \Log::error('Failed to create admin notification: ' . $e->getMessage());
+        }
+    }
+
+    // Helper method to create user notifications
+    private function createUserNotification($userId, $type, $title, $message, $data = null)
+    {
+        try {
+            // Mark data as user notification
+            $userData = $data ? $data : [];
+            $userData['is_admin_notification'] = false;
+            $userData['notification_target'] = 'user';
+            
+            DB::table('user_notifications')->insert([
+                'user_id' => $userId,
+                'type' => $type,
+                'title' => $title,
+                'message' => $message,
+                'data' => json_encode($userData),
+                'is_read' => false,
+                'created_at' => now(),
+                'updated_at' => now()
+            ]);
+        } catch (\Exception $e) {
+            \Log::error('Failed to create user notification: ' . $e->getMessage());
+        }
     }
 }
 

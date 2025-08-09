@@ -20,7 +20,7 @@ class UsersTableSeeder extends Seeder
                 'password' => Hash::make('password123'),   // ≥ 8 chars
             ]
         );
-        $super->roles()->sync(Role::pluck('id'));          // attach ALL roles
+        $super->roles()->sync(Role::whereIn('role', ['superadmin'])->pluck('id'));         // attach ALL roles
 
         // demo admin (admin + basic)
         $admin = User::updateOrCreate(
@@ -31,7 +31,7 @@ class UsersTableSeeder extends Seeder
                 'password' => Hash::make('password123'),
             ]
         );
-        $admin->roles()->sync(Role::whereIn('role', ['admin', 'basic'])->pluck('id'));
+        $admin->roles()->sync(Role::whereIn('role', ['admin'])->pluck('id'));
 
         // demo basic user
         $basic = User::updateOrCreate(

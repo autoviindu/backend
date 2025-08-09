@@ -13,7 +13,7 @@ return new class extends Migration
     {
         Schema::create('ice_fuel_and_emissions', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('variant_id')->constrained('car_varients')->onDelete('cascade');
+            $table->foreignId('variant_id')->constrained('car_variants')->onDelete('cascade');
 
             // Essential Fields
             $table->string('fuel_type'); // Petrol / Diesel / CNG

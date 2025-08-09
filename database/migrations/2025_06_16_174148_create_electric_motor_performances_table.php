@@ -13,7 +13,7 @@ return new class extends Migration
     {
         Schema::create('electric_motor_performances', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('variant_id')->constrained('car_varients')->onDelete('cascade');
+            $table->foreignId('variant_id')->constrained('car_variants')->onDelete('cascade');
 
             // Essential Fields
             $table->string('motor_type'); // e.g. "Permanent Magnet Synchronous", "Induction", "BLDC"

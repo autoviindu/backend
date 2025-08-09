@@ -1,0 +1,18 @@
+{
+  "model": "Test Model X1",
+  "brand_id": "9",
+  "manufacture_year": "2024",
+  "manufacture_company": "Test Motors",
+  "warranty_period": "5 Years/100,000 km",
+  "payment_mode": "Cash, Finance, Lease",
+  "descriptions": "This is a comprehensive test car with all features for testing our system.",
+  "is_upcoming": false,
+  "is_featured": true,
+  "launch_date": "2024-12-01",
+  "status": "published",
+  "popularity_score": "85",
+  "body_type_id": "3",
+  "engine_type": "ICE",
+  "variants": "[{\"variant_name\":\"Base Model\",\"powertrain_id\":2,\"price\":3500000,\"is_available_in_nepal\":true,\"sku\":\"TM-X1-BASE\",\"sort_order\":1,\"is_active\":true,\"variant_description\":\"Base variant with essential features\",\"dimensions\":{\"length\":4200,\"width\":1800,\"height\":1600,\"wheelbase\":2650,\"ground_clearance\":180,\"kerb_weight\":1450,\"gross_weight\":1950,\"fuel_tank_capacity\":60,\"boot_space\":500},\"chassisSpecs\":{\"front_suspension\":\"MacPherson Strut\",\"rear_suspension\":\"Multi-link\",\"front_brake\":\"Ventilated Disc\",\"rear_brake\":\"Disc\",\"steering_type\":\"Electric Power Steering\",\"turning_radius\":5.5},\"safetyFeatures\":{\"airbags\":6,\"abs\":true,\"ebd\":true,\"esp\":true,\"traction_control\":true,\"hill_start_assist\":true,\"reverse_camera\":true,\"parking_sensors\":4},\"comfortConveniences\":{\"climate_control\":\"Automatic\",\"infotainment_screen_size\":\"8 inch\",\"speakers\":6,\"usb_ports\":2,\"wireless_charging\":true,\"keyless_entry\":true,\"push_button_start\":true,\"cruise_control\":true},\"exteriorInteriors\":{\"headlights\":\"LED\",\"fog_lights\":\"LED\",\"tail_lights\":\"LED\",\"wheel_size\":\"17 inch\",\"seat_material\":\"Leather\",\"seat_adjustment\":\"8-way Power\",\"sunroof\":\"Panoramic\",\"door_handles\":\"Chrome\"},\"technologyInfotainment\":{\"android_auto\":true,\"apple_carplay\":true,\"bluetooth\":true,\"navigation\":true,\"voice_control\":true,\"smartphone_connectivity\":true,\"wifi_hotspot\":true,\"wireless_charging\":true},\"iceFields\":{\"engine_performance\":{\"engine_type\":\"Turbocharged Inline-4\",\"displacement\":\"2.0L\",\"displacement_cc\":2000,\"max_power\":\"200 HP\",\"max_torque\":\"300 Nm\",\"fuel_system\":\"MPFI\",\"drive_modes\":\"Eco, Normal, Sport\",\"cylinders\":4,\"valves\":16,\"compression_ratio\":\"10.5:1\"},\"transmission_drivetrain\":{\"transmission_type\":\"Automatic\",\"number_of_gears\":8,\"drivetrain_type\":\"AWD\",\"steering_type\":\"Electric\"},\"fuel_emissions\":{\"fuel_type\":\"Petrol\",\"fuel_tank_capacity\":60,\"mileage\":15,\"emission_standard\":\"BS6\"}},\"adas_features\":{\"adaptive_cruise_control\":true,\"lane_keeping_assist\":true,\"blind_spot_monitoring\":true,\"forward_collision_warning\":true,\"automatic_emergency_braking\":true}}]",
+  "car_contents": "[{\"type\":\"text\",\"title\":\"Overview\",\"description\":\"Complete overview of the Test Model X1 with comprehensive features\",\"display_order\":1},{\"type\":\"text\",\"title\":\"Performance\",\"description\":\"Outstanding performance with advanced engine technology\",\"display_order\":2},{\"type\":\"text\",\"title\":\"Safety\",\"description\":\"Top-tier safety features for maximum protection\",\"display_order\":3}]"
+}

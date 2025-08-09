@@ -17,6 +17,15 @@ use App\Http\Controllers\Admin\HeroSectionController as AdminHeroSectionControll
 use App\Http\Controllers\API\V1\UsedCarController;
 use App\Http\Controllers\Admin\UsedCarController as AdminUsedCarController;
 use App\Http\Controllers\API\V1\BrandController;
+use App\Http\Controllers\Admin\ApprovalController;
+use App\Http\Controllers\API\V1\UserProfileController;
+use App\Http\Controllers\API\V1\DOTM\DotmServiceController;
+use App\Http\Controllers\API\V1\DOTM\DotmServiceRequestController;
+use App\Http\Controllers\API\V1\DOTM\DotmDocumentController;
+use App\Http\Controllers\API\V1\DOTM\DotmAdminController;
+use App\Http\Controllers\API\V1\DOTM\DotmMessageController;
+use App\Http\Controllers\API\V1\DOTM\DotmNotificationController;
+use App\Http\Controllers\API\V1\DOTM\DotmPaymentController;
 
 Route::prefix('v1')->group(function () {
     // --- User Profile (uses JWT) ---
@@ -33,17 +42,46 @@ Route::prefix('v1')->group(function () {
 
 
     Route::middleware(['jwt.auth'])->group(function () {
+        // User Profile Management Routes
+        Route::prefix('profile')->group(function () {
+            Route::get('/', [UserProfileController::class, 'getProfile']);
+            Route::put('/', [UserProfileController::class, 'updateProfile']);
+            Route::get('/requests', [UserProfileController::class, 'getUserRequests']);
+            Route::get('/requests/{requestId}', [UserProfileController::class, 'getRequestDetail']);
+            Route::put('/requests/{requestId}/cancel', [UserProfileController::class, 'cancelRequest']);
+            Route::get('/dashboard/stats', [UserProfileController::class, 'getDashboardStats']);
+            Route::post('/password/send-otp', [UserProfileController::class, 'sendPasswordChangeOtp']);
+            Route::post('/password/change', [UserProfileController::class, 'changePassword']);
+            Route::post('/logout', [UserProfileController::class, 'logout']);
+            
+            // User Notifications
+            Route::get('/notifications', [UserProfileController::class, 'getNotifications']);
+            Route::get('/notifications/unread-count', [UserProfileController::class, 'getUnreadNotificationCount']);
+            Route::post('/notifications/{id}/read', [UserProfileController::class, 'markNotificationAsRead']);
+            Route::post('/notifications/mark-all-read', [UserProfileController::class, 'markAllNotificationsAsRead']);
+        });
+
         Route::post('/test-drive-requests', [UserTestDriveRequest::class, 'store']);
         Route::get('/test-drive-requests', [UserTestDriveRequest::class, 'index']);
         Route::get('/admin/test-drive-requests', [UserTestDriveRequest::class, 'adminIndex']);
         Route::apiResource('premium-features', PremiumFeatureController::class);
         Route::get('/admin/powertrains', [AdminCarController::class, 'getPowertrains']);
+        Route::post('/admin/powertrains', [AdminCarController::class, 'storePowertrain']);
         Route::get('/admin/cars/for-blogs', [AdminCarController::class, 'getCarsForBlog']);
         Route::get('/admin/cars', [AdminCarController::class, 'index']);
         Route::post('/admin/cars', [AdminCarController::class, 'store']);
         Route::put('/admin/cars/{id}', [AdminCarController::class, 'update']);
         Route::delete('/admin/cars/{id}', [AdminCarController::class, 'destroy']);
         Route::get('/admin/cars/{id}', [AdminCarController::class, 'show']);
+        
+        // Chunked upload endpoints
+        Route::post('/admin/cars/{id}/images', [AdminCarController::class, 'uploadImages']);
+        Route::post('/admin/cars/{id}/content-images', [AdminCarController::class, 'uploadContentImages']);
+        Route::post('/admin/cars/{id}/documents', [AdminCarController::class, 'uploadDocuments']);
+        Route::post('/admin/cars/{id}/brochure', [AdminCarController::class, 'uploadBrochure']);
+        
+        // System info endpoint
+        Route::get('/admin/system/upload-config', [AdminCarController::class, 'getUploadConfig']);
 
         // Blog admin routes
         Route::prefix('admin/blogs')->group(function () {
@@ -88,16 +126,23 @@ Route::prefix('v1')->group(function () {
             Route::delete('/{heroSection}', [AdminHeroSectionController::class, 'destroy']);
         });
 
-        // Used cars admin routes
+        // Used cars admin routes (unified system)
         Route::prefix('admin/used-cars')->group(function () {
             Route::get('/', [AdminUsedCarController::class, 'index']);
             Route::post('/', [AdminUsedCarController::class, 'store']);
             Route::get('/stats', [AdminUsedCarController::class, 'stats']);
-            Route::post('/bulk-action', [AdminUsedCarController::class, 'bulkAction']);
             Route::get('/{id}', [AdminUsedCarController::class, 'show']);
             Route::put('/{id}', [AdminUsedCarController::class, 'update']);
             Route::delete('/{id}', [AdminUsedCarController::class, 'destroy']);
-            Route::put('/{id}/status', [AdminUsedCarController::class, 'updateStatus']);
+            
+            // Media management routes
+            Route::get('/{id}/media', [AdminUsedCarController::class, 'getMedia']);
+            Route::post('/{id}/media', [AdminUsedCarController::class, 'uploadMedia']);
+            Route::delete('/{carId}/media/{mediaId}', [AdminUsedCarController::class, 'deleteMedia']);
+            Route::post('/{id}/exterior-images', [AdminUsedCarController::class, 'uploadExteriorImages']);
+            Route::post('/{id}/interior-images', [AdminUsedCarController::class, 'uploadInteriorImages']);
+            Route::post('/{id}/set-cover-image', [AdminUsedCarController::class, 'setCoverImage']);
+            Route::post('/{id}/inspection', [AdminUsedCarController::class, 'addInspection']);
         });
 
         // Brand admin routes
@@ -109,6 +154,27 @@ Route::prefix('v1')->group(function () {
             Route::put('/{brand}', [BrandController::class, 'update']);
             Route::delete('/{brand}', [BrandController::class, 'destroy']);
             Route::put('/{brand}/toggle-status', [BrandController::class, 'toggleStatus']);
+        });
+
+        // Approval system routes
+        Route::prefix('admin/approvals')->group(function () {
+            Route::get('/', [ApprovalController::class, 'index']);
+            Route::get('/stats', [ApprovalController::class, 'stats']);
+            Route::get('/my-requests', [ApprovalController::class, 'myRequests']);
+            Route::get('/debug', [ApprovalController::class, 'debug']);
+            Route::get('/{id}', [ApprovalController::class, 'show']);
+            Route::post('/{id}/approve', [ApprovalController::class, 'approve']);
+            Route::post('/{id}/reject', [ApprovalController::class, 'reject']);
+            Route::post('/{id}/request-revision', [ApprovalController::class, 'requestRevision']);
+            Route::post('/{id}/comments', [ApprovalController::class, 'addComment']);
+        });
+
+        // Notification routes - Updated to use UserProfileController
+        Route::prefix('admin/notifications')->group(function () {
+            Route::get('/', [UserProfileController::class, 'getNotifications']);
+            Route::post('/{id}/read', [UserProfileController::class, 'markNotificationAsRead']);
+            Route::post('/mark-all-read', [UserProfileController::class, 'markAllNotificationsAsRead']);
+            Route::get('/unread-count', [UserProfileController::class, 'getUnreadNotificationCount']);
         });
 
 
@@ -175,6 +241,15 @@ Route::prefix('v1')->group(function () {
     // Cars API endpoints - moved to v1 prefix to match frontend
     Route::get('/cars', [FilterController::class, 'GetFilteredCarsDetails']);
     
+    // New Cars Filter Options (with counts specific to new cars)
+    Route::get('/new-cars/filter-options', [FilterController::class, 'getNewCarFilterOptions']);
+    
+    // Used Cars Filter Options (with counts specific to used cars)  
+    Route::get('/used-cars/filter-options', [FilterController::class, 'getUsedCarFilterOptions']);
+    
+    // Used Cars Filtering API
+    Route::get('/used-cars/filtered', [FilterController::class, 'getFilteredUsedCars']);
+    
     // Filter options endpoints needed by frontend (public access for filtering)
     Route::get('/admin/brands', [AdminCarController::class, 'getBrands']);
     Route::get('/admin/body-types', [AdminCarController::class, 'getBodyTypes']);
@@ -183,20 +258,95 @@ Route::prefix('v1')->group(function () {
     Route::get('/admin/years', [AdminCarController::class, 'getYears']);
     Route::get('/admin/features', [AdminCarController::class, 'getFeatures']);
     
+    // Public brand and body type endpoints (for navigation and public use)
+    Route::get('/brands', [BrandController::class, 'index']);
+    Route::get('/body-types', [AdminCarController::class, 'getBodyTypes']);
+    
     // Hero sections API endpoints (public access for frontend)
     Route::get('/hero-sections', [HeroSectionController::class, 'index']);
     Route::get('/hero-sections/{heroSection}', [HeroSectionController::class, 'show']);
     
-    // Used cars API endpoints (public access)
+    // Used cars API endpoints (public access) - unified system
     Route::prefix('used-cars')->group(function () {
         Route::get('/', [UsedCarController::class, 'index']);
         Route::get('/featured', [UsedCarController::class, 'featured']);
         Route::get('/latest', [UsedCarController::class, 'latest']);
         Route::get('/filters', [UsedCarController::class, 'filters']);
+        Route::get('/provinces', [UsedCarController::class, 'provinces']);
         Route::get('/stats', [UsedCarController::class, 'stats']);
         Route::get('/search', [UsedCarController::class, 'search']);
         Route::get('/{slug}', [UsedCarController::class, 'show']);
         Route::get('/{slug}/similar', [UsedCarController::class, 'similar']);
         Route::post('/{slug}/inquire', [UsedCarController::class, 'inquire']);
+    });
+
+    // DOTM Services API endpoints
+    Route::prefix('dotm')->group(function () {
+        // Public endpoints (no authentication required)
+        Route::get('/services/public', [DotmServiceController::class, 'getPublicServices']);
+        Route::get('/services/categories', [DotmServiceController::class, 'getCategories']);
+        Route::get('/services/popular', [DotmServiceController::class, 'getPopularServices']);
+        Route::get('/services/search', [DotmServiceController::class, 'searchServices']);
+        Route::get('/services/category/{categorySlug}', [DotmServiceController::class, 'getServicesByCategory']);
+        Route::get('/services/public/{slug}', [DotmServiceController::class, 'getServiceDetails']);
+        
+        // Payment callback (public endpoint for payment gateways)
+        Route::post('/payment/callback', [DotmPaymentController::class, 'handlePaymentCallback']);
+
+        // Authenticated user endpoints
+        Route::middleware(['jwt.auth'])->group(function () {
+            // Service request management
+            Route::post('/requests', [DotmServiceRequestController::class, 'submitRequest']);
+            Route::get('/requests', [DotmServiceRequestController::class, 'getUserRequests']);
+            Route::get('/requests/{requestNumber}', [DotmServiceRequestController::class, 'getRequestDetails']);
+            
+            // Document management
+            Route::post('/documents/upload', [DotmDocumentController::class, 'uploadDocuments']);
+            Route::get('/documents/{id}/download', [DotmDocumentController::class, 'downloadDocument']);
+            Route::delete('/documents/{id}', [DotmDocumentController::class, 'deleteDocument']);
+            Route::get('/requests/{requestId}/documents', [DotmDocumentController::class, 'getDocumentStatus']);
+            
+            // Messaging system
+            Route::get('/requests/{requestId}/messages', [DotmMessageController::class, 'getMessages']);
+            Route::post('/requests/{requestId}/messages', [DotmMessageController::class, 'sendMessage']);
+            Route::get('/messages/{messageId}/attachments/{attachmentIndex}', [DotmMessageController::class, 'downloadAttachment']);
+            
+            // Notifications
+            Route::get('/notifications', [DotmNotificationController::class, 'getUserNotifications']);
+            Route::post('/notifications/{id}/read', [DotmNotificationController::class, 'markAsRead']);
+            Route::post('/notifications/mark-all-read', [DotmNotificationController::class, 'markAllAsRead']);
+            Route::get('/notifications/unread-count', [DotmNotificationController::class, 'getUnreadCount']);
+            
+            // Payment system
+            Route::post('/payments/initiate', [DotmPaymentController::class, 'initiatePayment']);
+            Route::get('/payments/{id}/status', [DotmPaymentController::class, 'getPaymentStatus']);
+            
+            // Document pickup and delivery
+            Route::post('/delivery/pickup-request', [DotmPaymentController::class, 'requestDocumentPickup']);
+            Route::post('/delivery/delivery-request', [DotmPaymentController::class, 'requestDocumentDelivery']);
+        });
+
+        // Admin endpoints
+        Route::middleware(['jwt.auth', 'ability:view'])->group(function () {
+            Route::prefix('admin')->group(function () {
+                // Admin dashboard
+                Route::get('/dashboard', [DotmAdminController::class, 'dashboard']);
+                
+                // Request management
+                Route::get('/requests', [DotmAdminController::class, 'getAllRequests']);
+                Route::put('/requests/{id}/status', [DotmAdminController::class, 'updateRequestStatus']);
+                Route::put('/requests/{id}/assign', [DotmAdminController::class, 'assignRequest']);
+                
+                // Document verification
+                Route::get('/documents/pending', [DotmAdminController::class, 'getPendingDocuments']);
+                Route::put('/documents/{id}/verify', [DotmAdminController::class, 'verifyDocument']);
+                
+                // Staff management
+                Route::get('/staff', [DotmAdminController::class, 'getAvailableStaff']);
+                
+                // Message conversations
+                Route::get('/conversations', [DotmMessageController::class, 'getConversations']);
+            });
+        });
     });
 });

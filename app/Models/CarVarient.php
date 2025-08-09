@@ -6,12 +6,24 @@ use Illuminate\Database\Eloquent\Model;
 
 class CarVarient extends Model
 {
+    protected $table = 'car_variants'; // Use correct table name
     protected $fillable = [
         'car_id',
         'variant_name',
         'powertrain_id',
         'price',
-        'is_available_in_nepal'
+        'is_available_in_nepal',
+        'sku',
+        'sort_order',
+        'is_active',
+        'variant_description'
+    ];
+
+    protected $casts = [
+        'is_available_in_nepal' => 'boolean',
+        'is_active' => 'boolean',
+        'price' => 'decimal:2',
+        'sort_order' => 'integer'
     ];
 
     public function car()
@@ -114,6 +126,22 @@ class CarVarient extends Model
     public function primaryImage()
     {
         return $this->images()->where('is_primary', 1);
+    }
+
+    // Scopes for better querying
+    public function scopeActive($query)
+    {
+        return $query->where('is_active', true);
+    }
+
+    public function scopeAvailableInNepal($query)
+    {
+        return $query->where('is_available_in_nepal', true);
+    }
+
+    public function scopeOrderedBySortOrder($query)
+    {
+        return $query->orderBy('sort_order', 'asc')->orderBy('variant_name', 'asc');
     }
 
 }

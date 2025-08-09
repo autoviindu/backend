@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use App\Models\User;
 use Illuminate\Validation\Rule;
 use PragmaRX\Google2FA\Google2FA;
+use Illuminate\Support\Facades\Cache;
 
 class UserController extends Controller
 {
@@ -19,56 +20,63 @@ class UserController extends Controller
     }
     public function index(Request $request)
     {
-        $query = User::query();
+        // Cache key based on request parameters
+        $cacheKey = 'users_index_' . md5(serialize($request->only([
+            'search', 'role', 'status', 'date', 'per_page', 'page'
+        ])));
+        
+        return Cache::remember($cacheKey, 600, function () use ($request) {
+            // Optimized query with selective fields
+            $query = User::select(['id', 'name', 'email', 'username', 'active', 'created_at', 'updated_at']);
 
-        // Search by id, name, or email
-        if ($search = $request->input('search')) {
-            $query->where(function ($q) use ($search) {
-                $q->where('id', 'like', "%$search%")
-                    ->orWhere('name', 'like', "%$search%")
-                    ->orWhere('email', 'like', "%$search%");
-            });
-        }
-
-        // Filter by role (using your roles relation)
-        if ($role = $request->input('role')) {
-            $query->whereHas('roles', function ($q) use ($role) {
-                $q->where('role', $role);
-            });
-        }
-
-        // Filter by status (assuming a boolean column 'active' or similar)
-        if ($status = $request->input('status')) {
-            if ($status === "Active") {
-                $query->where('active', true);
-            } elseif ($status === "Inactive") {
-                $query->where('active', false);
+            // Search by id, name, or email with index optimization
+            if ($search = $request->input('search')) {
+                $query->where(function ($q) use ($search) {
+                    $q->where('id', $search) // Exact match for ID
+                      ->orWhere('name', 'like', "{$search}%") // Prefix search for better index usage
+                      ->orWhere('email', 'like', "{$search}%");
+                });
             }
-        }
 
-        // Filter by joined date (optional: you can sort newest/oldest)
-        if ($request->input('date') === 'Newest') {
-            $query->orderByDesc('created_at');
-        } elseif ($request->input('date') === 'Oldest') {
-            $query->orderBy('created_at');
-        }
+            // Filter by role with efficient relationship query
+            if ($role = $request->input('role')) {
+                $query->whereHas('roles', fn($q) => $q->where('role', $role));
+            }
 
-        // Paginate
-        $users = $query->paginate($request->get('per_page', 10));
+            // Filter by status
+            if ($status = $request->input('status')) {
+                if ($status === "Active") {
+                    $query->where('active', true);
+                } elseif ($status === "Inactive") {
+                    $query->where('active', false);
+                }
+            }
 
-        // Format for frontend
-        $users->getCollection()->transform(function ($user) {
-            return [
+            // Optimized date sorting
+            if ($request->input('date') === 'Newest') {
+                $query->orderByDesc('created_at');
+            } elseif ($request->input('date') === 'Oldest') {
+                $query->orderBy('created_at');
+            } else {
+                $query->orderBy('id', 'desc'); // Default sorting by ID
+            }
+
+            // Paginate with optimized per_page limit
+            $perPage = min($request->get('per_page', 10), 100);
+            $users = $query->with('roles:id,user_id,role')->paginate($perPage);
+
+            // Efficient frontend formatting
+            $users->getCollection()->transform(fn($user) => [
                 'id' => '#' . $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
                 'role' => $user->primaryRole() ?? 'User',
                 'status' => ($user->active ?? true) ? "Active" : "Inactive",
-                'joined' => $user->created_at ? $user->created_at->format('Y-m-d') : null,
-            ];
-        });
+                'joined' => $user->created_at?->format('Y-m-d'),
+            ]);
 
-        return response()->json($users);
+            return response()->json($users);
+        });
     }
 
 

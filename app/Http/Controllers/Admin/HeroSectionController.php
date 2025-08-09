@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\HeroSection;
-use App\Models\NewCar;
+use App\Models\NewCars;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -66,7 +66,7 @@ class HeroSectionController extends Controller
         }
 
         if ($request->link_type === 'car' && $request->link_value) {
-            $carExists = NewCar::where('id', $request->link_value)->exists();
+            $carExists = NewCars::where('id', $request->link_value)->exists();
             if (!$carExists) {
                 return response()->json([
                     'success' => false,
@@ -139,7 +139,7 @@ class HeroSectionController extends Controller
         }
 
         if ($request->link_type === 'car' && $request->link_value) {
-            $carExists = NewCar::where('id', $request->link_value)->exists();
+            $carExists = NewCars::where('id', $request->link_value)->exists();
             if (!$carExists) {
                 return response()->json([
                     'success' => false,

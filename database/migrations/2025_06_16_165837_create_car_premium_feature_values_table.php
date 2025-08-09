@@ -15,7 +15,7 @@ return new class extends Migration
         $table->id();
         $table->string('value')->nullable();
         $table->timestamps();
-        $table->foreignId('variant_id')->constrained('car_varients')->onDelete('cascade');
+        $table->foreignId('variant_id')->constrained('car_variants')->onDelete('cascade');
         $table->unsignedBigInteger('premium_feature_id');
         $table->foreign('premium_feature_id')->references('id')->on('premium_features')->onDelete('cascade');
     });

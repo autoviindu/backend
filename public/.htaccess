@@ -3,6 +3,15 @@
         Options -MultiViews -Indexes
     </IfModule>
 
+    # Increase upload limits for car images and files (30MB to handle 20MB brochures + metadata)
+    php_value upload_max_filesize 30M
+    php_value post_max_size 30M
+    php_value max_execution_time 600
+    php_value max_input_time 600
+    php_value memory_limit 512M
+    php_value max_file_uploads 100
+    php_value max_input_vars 5000
+
     RewriteEngine On
 
     # Handle Authorization Header

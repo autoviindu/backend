@@ -13,7 +13,7 @@ return new class extends Migration
     {
         Schema::create('adas_features', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('variant_id')->constrained('car_varients')->onDelete('cascade');
+            $table->foreignId('variant_id')->constrained('car_variants')->onDelete('cascade');
 
             // Essential ADAS features as boolean (Yes/No)
             $table->boolean('lane_departure_warning')->default(false);

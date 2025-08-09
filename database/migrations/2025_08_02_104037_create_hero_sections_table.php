@@ -25,6 +25,9 @@ return new class extends Migration
             $table->json('gradient_overlay')->nullable(); // Store gradient settings as JSON
             $table->text('description')->nullable(); // Optional longer description
             $table->timestamps();
+            
+            // Performance index
+            $table->index(['is_active', 'display_order']);
         });
     }
 

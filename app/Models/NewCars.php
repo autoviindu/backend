@@ -3,15 +3,16 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Traits\Approvable;
 
 
 class NewCars extends Model
 {
+    use Approvable;
     protected $fillable = [
         'brand_id', // Foreign key to brands table
         'model',
         'slug',
-        'price',
         'body_type_id',
         'car_type',
         'manufacture_year',
@@ -20,11 +21,20 @@ class NewCars extends Model
         'warranty_period',
         'payment_mode',
         'brochure',
+        'cover_image',
         'is_upcoming',
         'launch_date',
         'popularity_score',
         'is_featured',
         'status',
+    ];
+
+    protected $casts = [
+        'is_upcoming' => 'boolean',
+        'is_featured' => 'boolean',
+        'launch_date' => 'date',
+        'popularity_score' => 'integer',
+        'manufacture_year' => 'integer'
     ];
 
 
@@ -44,6 +54,12 @@ class NewCars extends Model
         return $this->brand();
     }
     public function carVarients()
+    {
+        return $this->hasMany(CarVarient::class, 'car_id');
+    }
+
+    // Updated method name with correct spelling
+    public function carVariants()
     {
         return $this->hasMany(CarVarient::class, 'car_id');
     }
@@ -86,5 +102,132 @@ class NewCars extends Model
         return $this->hasOne(Images::class, 'car_id')->where('is_primary', 1);
     }
 
+    // Scopes
+    public function scopeActive($query)
+    {
+        return $query->where('status', 'active');
+    }
 
+    public function scopeFeatured($query)
+    {
+        return $query->where('is_featured', true);
+    }
+
+    public function scopeUpcoming($query)
+    {
+        return $query->where('is_upcoming', true);
+    }
+
+    public function scopeByBrand($query, $brandId)
+    {
+        return $query->where('brand_id', $brandId);
+    }
+
+    public function scopeByBodyType($query, $bodyTypeId)
+    {
+        return $query->where('body_type_id', $bodyTypeId);
+    }
+
+    // Accessors
+    public function getCoverImageUrlAttribute()
+    {
+        return $this->cover_image ? asset('storage/' . $this->cover_image) : null;
+    }
+
+    // ===== APPROVABLE TRAIT IMPLEMENTATIONS =====
+
+    protected function getApprovableData(): array
+    {
+        return [
+            'model' => $this->model,
+            'brand_id' => $this->brand_id,
+            'brand_name' => $this->brand?->name,
+            'body_type_id' => $this->body_type_id,
+            'body_type_name' => $this->bodyType?->name,
+            'car_type' => $this->car_type,
+            'manufacture_year' => $this->manufacture_year,
+            'descriptions' => $this->descriptions,
+            'is_upcoming' => $this->is_upcoming,
+            'is_featured' => $this->is_featured,
+            'status' => $this->status,
+        ];
+    }
+
+    protected function getApprovalPriority(): string
+    {
+        if ($this->is_featured) {
+            return 'high';
+        }
+        
+        if ($this->is_upcoming) {
+            return 'normal';
+        }
+        
+        return 'normal';
+    }
+
+    protected function getApprovalCategory(): string
+    {
+        if ($this->wasRecentlyCreated) {
+            return 'new_listing';
+        }
+        
+        if ($this->isDirty(['descriptions', 'cover_image'])) {
+            return 'content_update';
+        }
+        
+        if ($this->isDirty(['is_featured', 'status'])) {
+            return 'status_change';
+        }
+        
+        return 'general_update';
+    }
+
+    protected function getChangesSummary(?array $originalData): array
+    {
+        if (!$originalData) {
+            return ['action' => 'created'];
+        }
+        
+        $changes = [];
+        $changedFields = [];
+        
+        foreach ($this->getDirty() as $field => $newValue) {
+            $oldValue = $originalData[$field] ?? null;
+            
+            if ($oldValue !== $newValue) {
+                $changedFields[] = $field;
+                $changes['changes'][$field] = [
+                    'from' => $oldValue,
+                    'to' => $newValue
+                ];
+            }
+        }
+        
+        $changes['action'] = 'updated';
+        $changes['fields_changed'] = $changedFields;
+        $changes['change_count'] = count($changedFields);
+        
+        return $changes;
+    }
+
+    protected function getApprovalMetadata(): array
+    {
+        return [
+            'model_type' => 'new_car',
+            'brand_id' => $this->brand_id,
+            'brand_name' => $this->brand?->name,
+            'body_type' => $this->bodyType?->name,
+            'is_featured' => $this->is_featured,
+            'is_upcoming' => $this->is_upcoming,
+            'has_variants' => $this->carVariants()->count() > 0,
+            'has_images' => $this->images()->count() > 0,
+        ];
+    }
+
+    protected function hasPendingApprovalStatus(): bool
+    {
+        return in_array('status', $this->fillable) && 
+               in_array($this->status, ['draft', 'pending_approval', 'active', 'inactive']);
+    }
 }

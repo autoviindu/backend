@@ -3,12 +3,15 @@
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Console\Scheduling\Schedule;
 use App\Http\Middleware\AdminOrSuperAdmin;
 use App\Http\Middleware\Ability;
 use App\Http\Middleware\SuperAdmin;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\ApiRateLimit;
 use App\Http\Middleware\ApiLogger;
+use App\Http\Middleware\ApiCacheMiddleware;
+use App\Http\Middleware\ConfigureUploadLimits;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -20,11 +23,13 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware) {
         // Global middleware for all requests
         $middleware->append(SecurityHeaders::class);
+        $middleware->append(ConfigureUploadLimits::class);
         
         // API-specific middleware
         $middleware->appendToGroup('api', [
             ApiLogger::class,
             ApiRateLimit::class . ':120,1', // 120 requests per minute
+            ApiCacheMiddleware::class,
         ]);
         
         $middleware->alias([
@@ -33,7 +38,15 @@ return Application::configure(basePath: dirname(__DIR__))
             'superadmin' => SuperAdmin::class,
             'api.rate'   => ApiRateLimit::class,
             'api.log'    => ApiLogger::class,
+            'api.cache'  => ApiCacheMiddleware::class,
         ]);
+    })
+    ->withSchedule(function (Schedule $schedule) {
+        // Clean up notifications with smart retention policy, runs daily at 2:00 AM
+        $schedule->command('notifications:cleanup --read-days=1 --unread-days=7 --admin-days=2')
+                 ->daily()
+                 ->at('02:00')
+                 ->description('Clean up old notifications with smart retention');
     })
     ->withExceptions(function (Exceptions $exceptions) {
         //

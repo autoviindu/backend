@@ -11,7 +11,7 @@ return new class extends Migration {
             $table->bigIncrements('id');
             $table->string('title')->nullable();
             $table->foreignId('car_id')->nullable()->constrained('new_cars')->nullOnDelete();
-            $table->foreignId('variant_id')->nullable()->constrained('car_varients')->nullOnDelete();
+            $table->foreignId('variant_id')->nullable()->constrained('car_variants')->nullOnDelete();
             $table->foreignId('color_id')->nullable()->constrained('car_varient_colors')->nullOnDelete();
             $table->string('type', 32)->nullable()->index();
             $table->string('url');
@@ -23,6 +23,8 @@ return new class extends Migration {
             $table->timestamps();
 
             $table->index(['car_id', 'variant_id', 'color_id']);
+            $table->index(['car_id', 'is_primary']);
+            $table->index(['variant_id', 'type']);
         });
     }
 

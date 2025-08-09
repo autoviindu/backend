@@ -44,7 +44,7 @@ class HeroSection extends Model
 
     public function car(): BelongsTo
     {
-        return $this->belongsTo(NewCar::class, 'link_value', 'id')
+        return $this->belongsTo(NewCars::class, 'link_value', 'id')
             ->where('link_type', 'car');
     }
 

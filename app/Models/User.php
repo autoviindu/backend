@@ -25,6 +25,7 @@ class User extends Authenticatable implements JWTSubject
         'name',
         'email',
         'username',
+        'phone_number',
         'password',
         'google2fa_secret', // for 2FA          
         'two_factor_enabled',
@@ -87,5 +88,39 @@ class User extends Authenticatable implements JWTSubject
     public function getJWTCustomClaims()
     {
         return [];
+    }
+
+    /**
+     * Check if the user has a specific role
+     */
+    public function hasRole(string $role): bool
+    {
+        return $this->roles()->where('role', $role)->exists() || 
+               (Schema::hasColumn('users', 'role') && $this->role === $role);
+    }
+
+    /**
+     * Check if the user has any of the given roles
+     */
+    public function hasAnyRole(array $roles): bool
+    {
+        return $this->roles()->whereIn('role', $roles)->exists() ||
+               (Schema::hasColumn('users', 'role') && in_array($this->role, $roles));
+    }
+
+    /**
+     * Check if the user can approve content
+     */
+    public function canApprove(): bool
+    {
+        return $this->hasAnyRole(['admin', 'superadmin']);
+    }
+
+    /**
+     * Check if the user is a moderator who needs approval
+     */
+    public function needsApproval(): bool
+    {
+        return $this->hasRole('moderator');
     }
 }

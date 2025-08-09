@@ -10,76 +10,122 @@ use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
+use App\Services\CacheConfigService;
+use App\Services\UsedCar\Filters\UsedCarFilterService;
+use App\Services\UsedCar\UsedCarTransformerService;
 
 class UsedCarController extends Controller
 {
+    protected UsedCarFilterService $filterService;
+    protected UsedCarTransformerService $transformerService;
+
+    public function __construct(
+        UsedCarFilterService $filterService,
+        UsedCarTransformerService $transformerService
+    ) {
+        $this->filterService = $filterService;
+        $this->transformerService = $transformerService;
+    }
+
     public function index(Request $request): JsonResponse
     {
-        $query = UsedCars::with(['bodyType', 'brandRelation', 'primaryImage'])
-            ->published();
+        // Build base query with optimized relationships
+        $query = UsedCars::select([
+                'id', 'slug', 'brand_id', 'body_type_id', 'model', 'variant', 
+                'manufacture_year', 'asking_price', 'mileage', 'fuel_type', 
+                'transmission_type', 'registration_province', 'is_featured', 
+                'published_at', 'created_at', 'updated_at', 'seller_id'
+            ])
+            ->with([
+                'bodyType:id,type',
+                'brandRelation:id,name',
+                'primaryPhoto:id,used_car_id,file_path,sort_order',
+                'seller:id,name,type,phone,email'
+            ])->published();
 
-        // Apply filters
-        if ($request->has('brand_id') && $request->brand_id) {
-            $query->byBrand($request->brand_id);
-        }
-
-        if ($request->has('body_type_id') && $request->body_type_id) {
-            $query->byBodyType($request->body_type_id);
-        }
-
-        if ($request->has('fuel_type') && $request->fuel_type) {
-            $query->byFuelType($request->fuel_type);
-        }
-
-        if ($request->has('transmission') && $request->transmission) {
-            $query->byTransmission($request->transmission);
-        }
-
-        if ($request->has('min_price') && $request->has('max_price')) {
-            $query->byPriceRange($request->min_price, $request->max_price);
-        }
-
-        if ($request->has('min_year') && $request->has('max_year')) {
-            $query->byYearRange($request->min_year, $request->max_year);
-        }
-
-        if ($request->has('verified_only') && $request->verified_only) {
-            $query->verifiedSellers();
-        }
-
-        // Sorting
-        $sortBy = $request->get('sort_by', 'created_at');
-        $sortOrder = $request->get('sort_order', 'desc');
-        
-        $allowedSorts = ['created_at', 'asking_price', 'manufacture_year', 'odometer_reading', 'view_count'];
-        if (in_array($sortBy, $allowedSorts)) {
-            $query->orderBy($sortBy, $sortOrder);
-        }
+        // Apply all filters using the filter service
+        $query = $this->filterService->applyFiltersFromRequest($query, $request);
 
         // Pagination
         $perPage = min($request->get('per_page', 12), 50);
-        $cars = $query->paginate($perPage);
+        $page = $request->get('page', 1);
+        $cars = $query->paginate($perPage, ['*'], 'page', $page);
 
-        return response()->json([
-            'success' => true,
-            'data' => $cars->items(),
-            'pagination' => [
-                'current_page' => $cars->currentPage(),
-                'last_page' => $cars->lastPage(),
-                'per_page' => $cars->perPage(),
-                'total' => $cars->total(),
-                'from' => $cars->firstItem(),
-                'to' => $cars->lastItem(),
-            ]
+        // Transform car data efficiently
+        $formattedCars = $cars->getCollection()->map(function ($car) {
+            return [
+                'id' => $car->id,
+                'slug' => $car->slug,
+                'brand' => $car->brandRelation?->name ?? 'Unknown Brand',
+                'model' => $car->model,
+                'variant' => $car->variant,
+                'manufacture_year' => $car->manufacture_year,
+                'asking_price' => $car->asking_price,
+                'formatted_price' => number_format($car->asking_price),
+                'mileage' => $car->mileage,
+                'fuel_type' => $car->fuel_type,
+                'transmission_type' => $car->transmission_type,
+                'registration_province' => $car->registration_province,
+                'body_type' => $car->bodyType?->type,
+                'is_featured' => (bool) $car->is_featured,
+                'primary_image' => $car->primaryPhoto ? asset('storage/' . $car->primaryPhoto->file_path) : null,
+                'seller' => [
+                    'name' => $car->seller?->name,
+                    'type' => $car->seller?->type,
+                ],
+                'published_at' => $car->published_at,
+            ];
+        });
+
+        // Generate filter options with counts (if requested)
+        $filterOptions = null;
+        if ($request->get('include_counts', false)) {
+            $filterOptions = $this->filterService->getFilterOptions();
+        }
+
+        $response = response()->json([
+            'cars' => $formattedCars->values(),
+            'total' => $cars->total(),
+            'page' => $cars->currentPage(),
+            'totalPages' => $cars->lastPage(),
+            'filters' => [
+                'appliedCount' => $this->filterService->countAppliedFilters($request),
+                'availableOptions' => $filterOptions,
+            ],
         ]);
+
+        // Add cache headers
+        $headers = CacheConfigService::getResponseHeaders('used_cars_list');
+        foreach ($headers as $key => $value) {
+            $response->header($key, $value);
+        }
+
+        return $response;
     }
 
     public function show($slug): JsonResponse
     {
-        $car = UsedCars::with(['bodyType', 'brandRelation', 'images', 'reviews'])
+        // Use caching for frequently viewed cars
+        $cacheKey = "used_car_detail_{$slug}_v2";
+        
+        $car = Cache::remember($cacheKey, 1800, function () use ($slug) {
+            return UsedCars::with([
+                'bodyType:id,type',
+                'brandRelation:id,name,logo_path',
+                'photos' => fn($query) => $query->orderBy('sort_order'),
+                'media' => fn($query) => $query->where('media_type', 'photo')->orderBy('sort_order'),
+                'seller:id,name,type,phone,email,address',
+                'latestInspection',
+                'activeWarranty',
+                'features',
+                'warranties',
+                'inspections'
+            ])
             ->where('slug', $slug)
             ->published()
             ->first();
+        });
 
         if (!$car) {
             return response()->json([
@@ -88,18 +134,135 @@ class UsedCarController extends Controller
             ], 404);
         }
 
-        // Increment view count
+        // Increment view count (outside cache)
         $car->incrementViewCount();
+
+        // Transform car data efficiently
+        $formattedCar = [
+            'id' => $car->id,
+            'slug' => $car->slug,
+            'brand' => $car->brandRelation?->name ?? 'Unknown Brand',
+            'model' => $car->model,
+            'variant' => $car->variant,
+            'manufacture_year' => $car->manufacture_year,
+            'asking_price' => $car->asking_price,
+            'formatted_price' => number_format($car->asking_price),
+            'mileage' => $car->mileage,
+            'fuel_type' => $car->fuel_type,
+            'transmission_type' => $car->transmission_type,
+            'registration_province' => $car->registration_province,
+            'body_type' => $car->bodyType?->type,
+            'description' => $car->description,
+            'is_featured' => (bool) $car->is_featured,
+            'photos' => $car->photos->map(fn($photo) => [
+                'id' => $photo->id,
+                'url' => asset('storage/' . $photo->file_path),
+                'sort_order' => $photo->sort_order
+            ]),
+            'seller' => [
+                'name' => $car->seller?->name,
+                'type' => $car->seller?->type,
+                'phone' => $car->seller?->phone,
+                'email' => $car->seller?->email,
+            ],
+            'inspection' => $car->latestInspection ? [
+                'date' => $car->latestInspection->inspection_date,
+                'score' => $car->latestInspection->overall_score,
+                'status' => $car->latestInspection->status,
+            ] : null,
+            'warranty' => $car->activeWarranty ? [
+                'type' => $car->activeWarranty->warranty_type,
+                'duration' => $car->activeWarranty->duration_months,
+                'provider' => $car->activeWarranty->provider_name,
+            ] : null,
+            'published_at' => $car->published_at,
+        ];
+        
+        // Get similar cars
+        $similarCars = $this->getSimilarCars($car);
 
         return response()->json([
             'success' => true,
-            'data' => $car
+            'data' => [
+                'car' => $formattedCar,
+                'similarCars' => $similarCars
+            ]
+        ]);
+    }
+    
+    /**
+     * Get similar cars for the given car
+     */
+    private function getSimilarCars(UsedCars $car, int $limit = 6): array
+    {
+        $cacheKey = "similar_cars_{$car->id}_{$limit}";
+        
+        return Cache::remember($cacheKey, 1800, function () use ($car, $limit) {
+            return UsedCars::select([
+                    'id', 'slug', 'brand_id', 'body_type_id', 'model', 'variant',
+                    'manufacture_year', 'asking_price', 'mileage', 'fuel_type'
+                ])
+                ->with([
+                    'bodyType:id,type',
+                    'brandRelation:id,name',
+                    'primaryPhoto:id,used_car_id,file_path'
+                ])
+                ->published()
+                ->where('id', '!=', $car->id)
+                ->where(function ($query) use ($car) {
+                    $query->where('brand_id', $car->brand_id)
+                          ->orWhere('body_type_id', $car->body_type_id);
+                })
+                ->whereBetween('asking_price', [
+                    $car->asking_price * 0.7,
+                    $car->asking_price * 1.3
+                ])
+                ->orderBy('created_at', 'desc')
+                ->limit($limit)
+                ->get()
+                ->map(fn($similarCar) => [
+                    'id' => $similarCar->id,
+                    'slug' => $similarCar->slug,
+                    'brand' => $similarCar->brandRelation?->name,
+                    'model' => $similarCar->model,
+                    'variant' => $similarCar->variant,
+                    'manufacture_year' => $similarCar->manufacture_year,
+                    'asking_price' => $similarCar->asking_price,
+                    'formatted_price' => number_format($similarCar->asking_price),
+                    'body_type' => $similarCar->bodyType?->type,
+                    'fuel_type' => $similarCar->fuel_type,
+                    'primary_image' => $similarCar->primaryPhoto ? 
+                        asset('storage/' . $similarCar->primaryPhoto->file_path) : null,
+                ])
+                ->toArray();
+        });
+    }
+
+    public function similar($slug): JsonResponse
+    {
+        $car = UsedCars::where('slug', $slug)->published()->first();
+
+        if (!$car) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Car not found'
+            ], 404);
+        }
+
+        $similarCars = $this->getSimilarCars($car);
+
+        return response()->json([
+            'success' => true,
+            'data' => $similarCars
         ]);
     }
 
     public function featured(): JsonResponse
     {
-        $featuredCars = Cache::remember('featured_used_cars_v1', 1800, function () {
+        $cacheKey = CacheConfigService::getVersionedKey('featured_used_cars', 1);
+        $cacheDuration = CacheConfigService::getDuration('used_cars_featured');
+        
+        $featuredCars = Cache::remember($cacheKey, $cacheDuration, function () {
             return UsedCars::with(['bodyType', 'brandRelation', 'primaryImage'])
                 ->published()
                 ->featured()
@@ -115,7 +278,10 @@ class UsedCarController extends Controller
 
     public function latest(): JsonResponse
     {
-        $latestCars = Cache::remember('latest_used_cars_v1', 1800, function () {
+        $cacheKey = CacheConfigService::getVersionedKey('latest_used_cars', 1);
+        $cacheDuration = CacheConfigService::getDuration('used_cars_list');
+        
+        $latestCars = Cache::remember($cacheKey, $cacheDuration, function () {
             return UsedCars::with(['bodyType', 'brandRelation', 'primaryImage'])
                 ->published()
                 ->orderBy('published_at', 'desc')
@@ -129,78 +295,112 @@ class UsedCarController extends Controller
         ]);
     }
 
-    public function similar($slug): JsonResponse
-    {
-        $car = UsedCars::where('slug', $slug)->published()->first();
-
-        if (!$car) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Car not found'
-            ], 404);
-        }
-
-        $similarCars = UsedCars::with(['bodyType', 'brandRelation', 'primaryImage'])
-            ->published()
-            ->where('id', '!=', $car->id)
-            ->where(function ($query) use ($car) {
-                $query->where('brand_id', $car->brand_id)
-                      ->orWhere('body_type_id', $car->body_type_id);
-            })
-            ->whereBetween('asking_price', [
-                $car->asking_price * 0.7,
-                $car->asking_price * 1.3
-            ])
-            ->orderBy('created_at', 'desc')
-            ->limit(6)
-            ->get();
-
-        return response()->json([
-            'success' => true,
-            'data' => $similarCars
-        ]);
-    }
 
     public function filters(): JsonResponse
     {
-        $filters = Cache::remember('used_car_filters_v1', 3600, function () {
+        $cacheKey = CacheConfigService::getVersionedKey('used_car_filters', 1);
+        $cacheDuration = CacheConfigService::getDuration('filter_options');
+        
+        $filters = Cache::remember($cacheKey, $cacheDuration, function () {
             return [
                 'brands' => Brand::select('id', 'name', 'slug')
+                    ->withCount(['usedCars' => function ($query) {
+                        $query->published();
+                    }])
                     ->whereHas('usedCars', function ($query) {
                         $query->published();
                     })
                     ->orderBy('name')
-                    ->get(),
+                    ->get()
+                    ->map(function ($brand) {
+                        return [
+                            'id' => $brand->id,
+                            'name' => $brand->name,
+                            'slug' => $brand->slug,
+                            'count' => $brand->used_cars_count
+                        ];
+                    }),
 
-                'body_types' => BodyType::select('id', 'type')
+                'bodyTypes' => BodyType::select('id', 'type')
+                    ->withCount(['usedCars' => function ($query) {
+                        $query->published();
+                    }])
                     ->whereHas('usedCars', function ($query) {
                         $query->published();
                     })
                     ->orderBy('type')
-                    ->get(),
+                    ->get()
+                    ->map(function ($bodyType) {
+                        return [
+                            'id' => $bodyType->id,
+                            'type' => $bodyType->type,
+                            'count' => $bodyType->used_cars_count
+                        ];
+                    }),
 
-                'fuel_types' => UsedCars::published()
-                    ->distinct()
+                'fuelTypes' => UsedCars::published()
+                    ->select('fuel_type as type', DB::raw('count(*) as count'))
                     ->whereNotNull('fuel_type')
-                    ->pluck('fuel_type')
-                    ->sort()
-                    ->values(),
+                    ->groupBy('fuel_type')
+                    ->orderBy('fuel_type')
+                    ->get()
+                    ->map(function ($fuel) {
+                        return [
+                            'id' => $fuel->type,
+                            'type' => $fuel->type,
+                            'count' => $fuel->count
+                        ];
+                    }),
 
                 'transmissions' => UsedCars::published()
-                    ->distinct()
-                    ->whereNotNull('transmission')
-                    ->pluck('transmission')
-                    ->sort()
-                    ->values(),
+                    ->select('transmission_type as type', DB::raw('count(*) as count'))
+                    ->whereNotNull('transmission_type')
+                    ->groupBy('transmission_type')
+                    ->orderBy('transmission_type')
+                    ->get()
+                    ->map(function ($transmission) {
+                        return [
+                            'id' => $transmission->type,
+                            'type' => $transmission->type,
+                            'count' => $transmission->count
+                        ];
+                    }),
 
-                'year_range' => [
-                    'min' => UsedCars::published()->min('manufacture_year'),
-                    'max' => UsedCars::published()->max('manufacture_year')
-                ],
+                'years' => UsedCars::published()
+                    ->select('manufacture_year as year', DB::raw('count(*) as count'))
+                    ->whereNotNull('manufacture_year')
+                    ->groupBy('manufacture_year')
+                    ->orderBy('manufacture_year', 'desc')
+                    ->get()
+                    ->map(function ($year) {
+                        return [
+                            'year' => $year->year,
+                            'count' => $year->count
+                        ];
+                    }),
 
-                'price_range' => [
-                    'min' => UsedCars::published()->min('asking_price'),
-                    'max' => UsedCars::published()->max('asking_price')
+                'provinces' => UsedCars::published()
+                    ->select('registration_province as name', DB::raw('count(*) as count'))
+                    ->whereNotNull('registration_province')
+                    ->groupBy('registration_province')
+                    ->orderBy('registration_province')
+                    ->get()
+                    ->map(function ($province) {
+                        return [
+                            'name' => $province->name,
+                            'count' => $province->count
+                        ];
+                    }),
+
+                'priceRanges' => [
+                    'min' => UsedCars::published()->min('asking_price') ?? 0,
+                    'max' => UsedCars::published()->max('asking_price') ?? 5000000,
+                    'popular' => [
+                        ['label' => 'Under 10L', 'min' => 0, 'max' => 1000000],
+                        ['label' => '10L - 20L', 'min' => 1000000, 'max' => 2000000],
+                        ['label' => '20L - 30L', 'min' => 2000000, 'max' => 3000000],
+                        ['label' => 'Above 30L', 'min' => 3000000, 'max' => 10000000],
+                    ]
                 ]
             ];
         });
@@ -208,6 +408,32 @@ class UsedCarController extends Controller
         return response()->json([
             'success' => true,
             'data' => $filters
+        ]);
+    }
+
+    public function provinces(): JsonResponse
+    {
+        $cacheKey = CacheConfigService::getVersionedKey('used_car_provinces', 1);
+        $cacheDuration = CacheConfigService::getDuration('filter_options');
+        
+        $provinces = Cache::remember($cacheKey, $cacheDuration, function () {
+            return UsedCars::published()
+                ->selectRaw('registration_province, COUNT(*) as count')
+                ->whereNotNull('registration_province')
+                ->groupBy('registration_province')
+                ->orderBy('registration_province')
+                ->get()
+                ->map(function ($item) {
+                    return [
+                        'name' => $item->registration_province,
+                        'count' => $item->count,
+                    ];
+                });
+        });
+
+        return response()->json([
+            'success' => true,
+            'data' => $provinces
         ]);
     }
 
@@ -308,7 +534,10 @@ class UsedCarController extends Controller
 
     public function stats(): JsonResponse
     {
-        $stats = Cache::remember('used_car_stats_v1', 3600, function () {
+        $cacheKey = CacheConfigService::getVersionedKey('used_car_stats', 1);
+        $cacheDuration = CacheConfigService::getDuration('stats_public');
+        
+        $stats = Cache::remember($cacheKey, $cacheDuration, function () {
             return [
                 'total_cars' => UsedCars::published()->count(),
                 'total_brands' => UsedCars::published()->distinct('brand_id')->count(),
@@ -331,4 +560,6 @@ class UsedCarController extends Controller
             'data' => $stats
         ]);
     }
+
+
 }

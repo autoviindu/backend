@@ -12,7 +12,7 @@ return new class extends Migration {
     {
         Schema::create('car_varient_colors', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('variant_id')->constrained('car_varients')->onDelete('cascade');
+            $table->foreignId('variant_id')->constrained('car_variants')->onDelete('cascade');
             $table->json('color_code'); // store array of colors
             $table->timestamps();
         });

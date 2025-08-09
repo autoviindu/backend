@@ -11,7 +11,7 @@ class StoreCarRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return auth()->check() && auth()->user()->hasRole(['admin', 'super_admin']);
+        return auth()->check() && auth()->user()->hasRole(['admin', 'superadmin']);
     }
 
     /**

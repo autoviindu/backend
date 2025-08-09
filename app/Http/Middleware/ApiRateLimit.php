@@ -23,20 +23,25 @@ class ApiRateLimit
     public function handle(Request $request, Closure $next, string $maxAttempts = '60', string $decayMinutes = '1'): Response
     {
         $key = $this->resolveRequestSignature($request);
+        $maxAttemptsInt = (int) $maxAttempts;
+        $decaySeconds = (int) $decayMinutes * 60;
 
-        if ($this->limiter->tooManyAttempts($key, $maxAttempts)) {
-            return $this->buildRateLimitResponse($key, $maxAttempts);
+        // Check rate limit before processing request
+        if ($this->limiter->tooManyAttempts($key, $maxAttemptsInt)) {
+            return $this->buildRateLimitResponse($key, $maxAttemptsInt);
         }
 
-        $this->limiter->hit($key, $decayMinutes * 60);
+        // Calculate remaining attempts before hitting the limiter
+        $remainingAttempts = $this->calculateRemainingAttempts($key, $maxAttemptsInt);
+        
+        // Hit the rate limiter
+        $this->limiter->hit($key, $decaySeconds);
 
+        // Process the request
         $response = $next($request);
 
-        return $this->addHeaders(
-            $response,
-            $maxAttempts,
-            $this->calculateRemainingAttempts($key, $maxAttempts)
-        );
+        // Add headers efficiently in one call
+        return $this->addHeaders($response, $maxAttemptsInt, max(0, $remainingAttempts - 1));
     }
 
     /**

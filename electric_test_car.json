@@ -1,0 +1,18 @@
+{
+  "model": "Ultimate Electric Test",
+  "brand_id": "9", 
+  "manufacture_year": "2024",
+  "manufacture_company": "Electric Motors Ltd",
+  "warranty_period": "8 Years/160,000 km Battery Warranty",
+  "payment_mode": "Cash, Finance, Government Subsidies",
+  "descriptions": "Comprehensive electric vehicle test with all EV-specific features and specifications.",
+  "is_upcoming": false,
+  "is_featured": true,
+  "launch_date": "2024-11-20",
+  "status": "published",
+  "popularity_score": "95",
+  "body_type_id": "4",
+  "engine_type": "Electric",
+  "variants": "[{\"variant_name\":\"Premium Electric Variant\",\"powertrain_id\":3,\"price\":6000000,\"is_available_in_nepal\":true,\"sku\":\"EV-PREM-2024\",\"sort_order\":1,\"is_active\":true,\"variant_description\":\"Comprehensive electric variant with all EV features\",\"dimensions\":{\"overall_length\":4400,\"overall_width\":1800,\"overall_height\":1600,\"wheelbase\":2650,\"ground_clearance\":180,\"boot_space\":400,\"seating_capacity\":5,\"kerb_weight\":1800,\"turning_radius\":5.2,\"gross_vehicle_weight\":2200},\"electricFields\":{\"motor_performance\":{\"motor_type\":\"Permanent Magnet Synchronous Motor\",\"max_power\":\"200 kW (268 HP)\",\"max_torque\":\"500 Nm from 0 RPM\",\"acceleration_0_100\":6.8,\"drive_type\":\"Rear Wheel Drive (RWD)\",\"top_speed\":180},\"battery_range\":{\"battery_type\":\"Lithium-ion NCM (Nickel Cobalt Manganese)\",\"battery_capacity_kwh\":75.0,\"certified_range_km\":450,\"real_world_range_km\":380}}}]",
+  "car_contents": "[{\"type\":\"rich_text\",\"title\":\"Electric Excellence\",\"content\":{\"blocks\":[{\"type\":\"paragraph\",\"data\":{\"text\":\"Revolutionary electric vehicle with cutting-edge battery technology and zero emissions.\"}}]},\"display_order\":1}]"
+}

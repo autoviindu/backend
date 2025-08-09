@@ -8,6 +8,7 @@ use App\Models\CarPremiumFeatureValue;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Validator;
 
 class PremiumFeatureController extends Controller
@@ -23,19 +24,22 @@ class PremiumFeatureController extends Controller
             ], 403);
         }
 
-        $premiumFeatures = PremiumFeature::all();
+        // Cache premium features for better performance
+        return Cache::remember('premium_features_all', 1800, function () {
+            $premiumFeatures = PremiumFeature::select([
+                'id', 'category', 'feature_name', 'data_type', 'svg_image_location'
+            ])->orderBy('category')->orderBy('feature_name')->get();
 
-        return response()->json([
-            'data' => $premiumFeatures->map(function ($feature) {
-                return [
+            return response()->json([
+                'data' => $premiumFeatures->map(fn($feature) => [
                     'id' => $feature->id,
                     'category' => $feature->category,
                     'feature_name' => $feature->feature_name,
                     'data_type' => $feature->data_type,
                     'svg_image_location' => $feature->svg_image_location
-                ];
-            })
-        ]);
+                ])
+            ]);
+        });
     }
 
     public function store(Request $request): JsonResponse
@@ -90,24 +94,29 @@ class PremiumFeatureController extends Controller
             ], 403);
         }
 
-        $premiumFeature = PremiumFeature::find($id);
+        // Cache individual premium features
+        return Cache::remember("premium_feature_{$id}", 1800, function () use ($id) {
+            $premiumFeature = PremiumFeature::select([
+                'id', 'category', 'feature_name', 'data_type', 'svg_image_location'
+            ])->find($id);
 
-        if (!$premiumFeature) {
+            if (!$premiumFeature) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Premium feature not found'
+                ], 404);
+            }
+
             return response()->json([
-                'success' => false,
-                'message' => 'Premium feature not found'
-            ], 404);
-        }
-
-        return response()->json([
-            'data' => [
-                'id' => $premiumFeature->id,
-                'category' => $premiumFeature->category,
-                'feature_name' => $premiumFeature->feature_name,
-                'data_type' => $premiumFeature->data_type,
-                'svg_image_location' => $premiumFeature->svg_image_location
-            ]
-        ]);
+                'data' => [
+                    'id' => $premiumFeature->id,
+                    'category' => $premiumFeature->category,
+                    'feature_name' => $premiumFeature->feature_name,
+                    'data_type' => $premiumFeature->data_type,
+                    'svg_image_location' => $premiumFeature->svg_image_location
+                ]
+            ]);
+        });
     }
 
     public function update(Request $request, $id): JsonResponse

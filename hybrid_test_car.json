@@ -1,0 +1,18 @@
+{
+  "model": "Ultimate Hybrid Test",
+  "brand_id": "9",
+  "manufacture_year": "2024", 
+  "manufacture_company": "Hybrid Motors Ltd",
+  "warranty_period": "8 Years/150,000 km Hybrid System Warranty",
+  "payment_mode": "Cash, Finance, Eco-friendly Loans",
+  "descriptions": "Comprehensive hybrid vehicle test with all hybrid-specific features and dual powertrains.",
+  "is_upcoming": false,
+  "is_featured": true,
+  "launch_date": "2024-12-01",
+  "status": "published",
+  "popularity_score": "90",
+  "body_type_id": "5",
+  "engine_type": "Hybrid",
+  "variants": "[{\"variant_name\":\"Premium Hybrid Variant\",\"powertrain_id\":4,\"price\":4500000,\"is_available_in_nepal\":true,\"sku\":\"HYB-PREM-2024\",\"sort_order\":1,\"is_active\":true,\"variant_description\":\"Comprehensive hybrid variant with engine and motor\",\"dimensions\":{\"overall_length\":4300,\"overall_width\":1780,\"overall_height\":1580,\"wheelbase\":2600,\"ground_clearance\":170,\"boot_space\":450,\"seating_capacity\":5,\"kerb_weight\":1550,\"turning_radius\":5.0,\"gross_vehicle_weight\":2000},\"hybridFields\":{\"engine_motor_performance\":{\"engine_type\":\"1.8L DOHC Atkinson Cycle\",\"engine_displacement_cc\":1798,\"max_engine_power\":\"98 kW (131 HP)\",\"max_engine_torque\":\"142 Nm\",\"electric_motor_type\":\"Permanent Magnet AC Synchronous\",\"max_motor_power\":\"53 kW (71 HP)\",\"max_motor_torque\":\"163 Nm\",\"combined_output\":\"136 kW (182 HP)\",\"drive_type\":\"Front Wheel Drive (FWD)\",\"acceleration_0_100_kmh\":8.1,\"drive_modes\":\"EV, Eco, Normal, Power\",\"hybrid_vehicle_type\":\"Full Hybrid (HEV)\"},\"battery_range\":{\"battery_type\":\"Nickel-Metal Hydride (NiMH)\",\"battery_capacity_kwh\":1.3,\"electric_only_range_km\":3,\"combined_fuel_efficiency\":25.5}}}]",
+  "car_contents": "[{\"type\":\"rich_text\",\"title\":\"Hybrid Innovation\",\"content\":{\"blocks\":[{\"type\":\"paragraph\",\"data\":{\"text\":\"Advanced hybrid technology combining efficient gasoline engine with electric motor for optimal performance and fuel economy.\"}}]},\"display_order\":1}]"
+}

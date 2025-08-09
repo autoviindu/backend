@@ -218,8 +218,8 @@ class OptimizedCarController extends Controller
         if ($request->filled('min_price') || $request->filled('max_price')) {
             $query->whereExists(function ($subquery) use ($request) {
                 $subquery->select(DB::raw(1))
-                    ->from('car_varients')
-                    ->whereRaw('car_varients.car_id = new_cars.id');
+                    ->from('car_variants')
+                    ->whereRaw('car_variants.car_id = new_cars.id');
                 
                 if ($request->filled('min_price')) {
                     $subquery->where('price', '>=', $request->min_price);
@@ -233,13 +233,13 @@ class OptimizedCarController extends Controller
         // Sorting
         switch ($request->get('sort', 'popularity')) {
             case 'price_asc':
-                $query->join('car_varients', 'new_cars.id', '=', 'car_varients.car_id')
-                      ->orderBy('car_varients.price', 'asc')
+                $query->join('car_variants', 'new_cars.id', '=', 'car_variants.car_id')
+                      ->orderBy('car_variants.price', 'asc')
                       ->groupBy('new_cars.id');
                 break;
             case 'price_desc':
-                $query->join('car_varients', 'new_cars.id', '=', 'car_varients.car_id')
-                      ->orderBy('car_varients.price', 'desc')
+                $query->join('car_variants', 'new_cars.id', '=', 'car_variants.car_id')
+                      ->orderBy('car_variants.price', 'desc')
                       ->groupBy('new_cars.id');
                 break;
             case 'year_desc':
@@ -352,8 +352,8 @@ class OptimizedCarController extends Controller
 
     private function getFuelTypesWithCounts()
     {
-        return DB::table('car_varients')
-            ->join('powertrains', 'car_varients.powertrain_id', '=', 'powertrains.id')
+        return DB::table('car_variants')
+            ->join('powertrains', 'car_variants.powertrain_id', '=', 'powertrains.id')
             ->select('powertrains.fuel_type', DB::raw('count(*) as count'))
             ->groupBy('powertrains.fuel_type')
             ->orderBy('count', 'desc')
@@ -362,8 +362,8 @@ class OptimizedCarController extends Controller
 
     private function getPriceRanges()
     {
-        $minPrice = DB::table('car_varients')->min('price');
-        $maxPrice = DB::table('car_varients')->max('price');
+        $minPrice = DB::table('car_variants')->min('price');
+        $maxPrice = DB::table('car_variants')->max('price');
         
         return [
             'min' => $minPrice,

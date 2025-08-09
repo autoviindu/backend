@@ -9,3 +9,25 @@
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
 }
+
+/* Custom admin styles */
+.admin-nav-item {
+    @apply flex items-center space-x-3 px-3 py-2 rounded-lg transition-colors cursor-pointer;
+}
+
+.admin-nav-item.active {
+    @apply bg-green-100 text-green-700 border-r-2 border-green-600;
+}
+
+.admin-nav-item:hover {
+    @apply bg-gray-100;
+}
+
+.admin-nav-item.active:hover {
+    @apply bg-green-100;
+}
+
+/* Loading spinner */
+.spinner {
+    @apply animate-spin rounded-full border-b-2 border-green-600;
+}

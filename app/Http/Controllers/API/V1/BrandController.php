@@ -9,7 +9,8 @@ use App\Http\Requests\StoreBrandRequest;
 use App\Services\FileService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
-use App\Traits\ApiResponse;
+use Illuminate\Support\Facades\Cache;
+use App\Http\Traits\ApiResponse;
 
 class BrandController extends Controller
 {
@@ -27,47 +28,50 @@ class BrandController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        try {
-            $query = Brand::query();
+        // Cache key based on request parameters
+        $cacheKey = 'brands_index_' . md5(serialize($request->only(['active', 'search', 'per_page', 'page'])));
+        
+        return Cache::remember($cacheKey, 1800, function () use ($request) {
+            try {
+                // Optimized query with selective fields
+                $query = Brand::select(['id', 'name', 'slug', 'logo_path', 'is_active', 'created_at', 'updated_at']);
 
-            // Filter by active status
-            if ($request->has('active')) {
-                $query->where('is_active', $request->boolean('active'));
-            }
+                // Filter by active status
+                if ($request->has('active')) {
+                    $query->where('is_active', $request->boolean('active'));
+                }
 
-            // Search by name
-            if ($request->has('search')) {
-                $query->where('name', 'like', '%' . $request->search . '%');
-            }
+                // Search by name with index optimization
+                if ($request->filled('search')) {
+                    $query->where('name', 'like', $request->search . '%'); // Use prefix search for better index usage
+                }
 
-            // Order by name by default
-            $query->orderByName();
+                // Order by name by default
+                $query->orderBy('name');
 
-            // Paginate or get all
-            if ($request->has('per_page')) {
-                $brands = $query->paginate($request->per_page);
-                return $this->successResponse(
-                    BrandResource::collection($brands->items()),
-                    'Brands retrieved successfully',
-                    [
-                        'pagination' => [
-                            'current_page' => $brands->currentPage(),
-                            'last_page' => $brands->lastPage(),
-                            'per_page' => $brands->perPage(),
-                            'total' => $brands->total(),
+                // Paginate or get all
+                if ($request->has('per_page')) {
+                    $brands = $query->paginate($request->per_page);
+                    return $this->successResponse(
+                        BrandResource::collection($brands->items()),
+                        'Brands retrieved successfully',
+                        [
+                            'pagination' => [
+                                'current_page' => $brands->currentPage(),
+                                'last_page' => $brands->lastPage(),
+                                'per_page' => $brands->perPage(),
+                                'total' => $brands->total(),
+                            ]
                         ]
-                    ]
-                );
-            } else {
-                $brands = $query->get();
-                return $this->successResponse(
-                    BrandResource::collection($brands),
-                    'Brands retrieved successfully'
-                );
+                    );
+                } else {
+                    $brands = $query->get();
+                    return response()->json(BrandResource::collection($brands));
+                }
+            } catch (\Exception $e) {
+                return response()->json(['error' => 'Failed to retrieve brands'], 500);
             }
-        } catch (\Exception $e) {
-            return $this->errorResponse('Failed to retrieve brands', 500);
-        }
+        });
     }
 
     /**
@@ -92,7 +96,6 @@ class BrandController extends Controller
             return $this->successResponse(
                 new BrandResource($brand),
                 'Brand created successfully',
-                null,
                 201
             );
         } catch (\Exception $e) {
@@ -186,19 +189,26 @@ class BrandController extends Controller
      */
     public function withCarCounts(): JsonResponse
     {
-        try {
-            $brands = Brand::active()
-                ->withCount(['cars', 'usedCars'])
-                ->orderByName()
-                ->get();
+        return Cache::remember('brands_with_car_counts', 1800, function () {
+            try {
+                // Optimized query with selective fields and efficient counting
+                $brands = Brand::select(['id', 'name', 'slug', 'logo_path', 'total_new_cars', 'total_used_cars', 'is_active'])
+                    ->where('is_active', true)
+                    ->where(function ($query) {
+                        $query->where('total_new_cars', '>', 0)
+                              ->orWhere('total_used_cars', '>', 0);
+                    })
+                    ->orderBy('name')
+                    ->get();
 
-            return $this->successResponse(
-                BrandResource::collection($brands),
-                'Brands with car counts retrieved successfully'
-            );
-        } catch (\Exception $e) {
-            return $this->errorResponse('Failed to retrieve brands with car counts', 500);
-        }
+                return $this->successResponse(
+                    BrandResource::collection($brands),
+                    'Brands with car counts retrieved successfully'
+                );
+            } catch (\Exception $e) {
+                return $this->errorResponse('Failed to retrieve brands with car counts', 500);
+            }
+        });
     }
 
     /**

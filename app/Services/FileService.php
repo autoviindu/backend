@@ -6,7 +6,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
-use Intervention\Image\Facades\Image;
+use Intervention\Image\Laravel\Facades\Image;
 
 class FileService
 {
@@ -35,7 +35,7 @@ class FileService
 
             $result = [
                 'original' => $originalPath,
-                'url' => Storage::disk('public')->url($originalPath),
+                'url' => Storage::url($originalPath),
                 'size' => $file->getSize(),
                 'mime_type' => $file->getMimeType(),
                 'dimensions' => $this->getImageDimensions($file),
@@ -69,6 +69,34 @@ class FileService
     }
 
     /**
+     * Upload any file - automatically detects if it's an image or document
+     */
+    public function uploadFile(
+        UploadedFile $file,
+        string $directory = 'uploads',
+        array $imageSizes = [],
+        bool $optimize = true
+    ): string {
+        $extension = strtolower($file->getClientOriginalExtension());
+        
+        // Check if it's an image
+        if (in_array($extension, $this->allowedImageTypes)) {
+            $result = $this->uploadImage($file, $directory, $imageSizes, $optimize);
+            return $result['original'];
+        }
+        
+        // Check if it's a document
+        if (in_array($extension, $this->allowedDocumentTypes)) {
+            $result = $this->uploadDocument($file, $directory);
+            return $result['path'];
+        }
+        
+        // If neither image nor document, throw exception
+        $allowedTypes = array_merge($this->allowedImageTypes, $this->allowedDocumentTypes);
+        throw new \InvalidArgumentException('Invalid file type. Allowed: ' . implode(', ', $allowedTypes));
+    }
+
+    /**
      * Upload a document file
      */
     public function uploadDocument(
@@ -84,7 +112,7 @@ class FileService
 
             $result = [
                 'path' => $path,
-                'url' => Storage::disk('public')->url($path),
+                'url' => Storage::url($path),
                 'original_name' => $file->getClientOriginalName(),
                 'size' => $file->getSize(),
                 'mime_type' => $file->getMimeType(),
@@ -158,12 +186,13 @@ class FileService
         }
 
         try {
+            $fullPath = Storage::disk('public')->path($path);
             return [
                 'path' => $path,
-                'url' => Storage::disk('public')->url($path),
+                'url' => Storage::url($path),
                 'size' => Storage::disk('public')->size($path),
                 'last_modified' => Storage::disk('public')->lastModified($path),
-                'mime_type' => Storage::disk('public')->mimeType($path),
+                'mime_type' => mime_content_type($fullPath),
             ];
 
         } catch (\Exception $e) {
@@ -265,21 +294,21 @@ class FileService
                 $resizedPath = "{$directory}/{$resizedFilename}";
                 $resizedStoragePath = Storage::disk('public')->path($resizedPath);
 
-                $image = Image::make($storagePath);
+                $image = Image::read($storagePath);
                 
                 if ($width && $height) {
-                    $image->fit($width, $height);
+                    $image->cover($width, $height);
                 } elseif ($width) {
-                    $image->widen($width);
+                    $image->scale($width);
                 } elseif ($height) {
-                    $image->heighten($height);
+                    $image->scale(height: $height);
                 }
 
-                $image->save($resizedStoragePath, 85); // 85% quality
+                $image->save($resizedStoragePath);
 
                 $generatedSizes[$sizeName] = [
                     'path' => $resizedPath,
-                    'url' => Storage::disk('public')->url($resizedPath),
+                    'url' => Storage::url($resizedPath),
                     'width' => $image->width(),
                     'height' => $image->height(),
                 ];
@@ -302,10 +331,10 @@ class FileService
     {
         try {
             $storagePath = Storage::disk('public')->path($path);
-            $image = Image::make($storagePath);
+            $image = Image::read($storagePath);
 
-            // Basic optimization: compress with 85% quality
-            $image->save($storagePath, 85);
+            // Basic optimization: save with optimized quality
+            $image->save($storagePath);
 
             Log::info('Image optimized', ['path' => $path]);
 

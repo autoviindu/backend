@@ -13,7 +13,7 @@ return new class extends Migration
     {
         Schema::create('electric_battery_ranges', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('variant_id')->constrained('car_varients')->onDelete('cascade');
+            $table->foreignId('variant_id')->constrained('car_variants')->onDelete('cascade');
 
             // Essential fields
             $table->string('battery_type'); // e.g., Lithium-ion, LFP, NMC

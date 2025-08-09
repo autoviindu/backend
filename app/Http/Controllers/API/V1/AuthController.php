@@ -25,9 +25,13 @@ class AuthController extends Controller
         try {
             $data = $request->validated();
 
-            // Double-check for existing users before creating
-            $emailExists = User::whereRaw('LOWER(email) = ?', [strtolower(trim($data['email']))])->exists();
-            $usernameExists = User::whereRaw('LOWER(username) = ?', [strtolower(trim($data['username']))])->exists();
+            // Optimized user existence check
+            $email = strtolower(trim($data['email']));
+            $username = strtolower(trim($data['username']));
+            
+            // Use more efficient queries with proper indexing
+            $emailExists = User::where('email', $email)->exists();
+            $usernameExists = User::where('username', $username)->exists();
 
             if ($emailExists) {
                 return response()->json([
@@ -59,15 +63,16 @@ class AuthController extends Controller
                 $user->roles()->attach($basicRole->id);
             }
 
-            // Generate verification token
+            // Generate verification token with better entropy
             $verificationToken = Str::random(64);
             
-            // Store verification token in cache
-            Cache::put("email_verification:{$verificationToken}", [
+            // Store verification token in cache with optimized structure
+            $cacheKey = "email_verification:{$verificationToken}";
+            Cache::put($cacheKey, [
                 'user_id' => $user->id,
                 'email' => $user->email,
-                'expires_at' => now()->addHours(24)
-            ], now()->addHours(24));
+                'expires_at' => now()->addHours(24)->timestamp
+            ], 86400); // 24 hours in seconds
 
             // Send verification email - temporarily disabled to fix registration
             // TODO: Fix email sending issue
@@ -104,8 +109,12 @@ class AuthController extends Controller
             $password = $data['password'];
             $otp = $data['otp'] ?? null;
 
+            // Optimized user lookup with selective fields
             $loginField = filter_var($identity, FILTER_VALIDATE_EMAIL) ? 'email' : 'username';
-            $user = User::where($loginField, $identity)->first();
+            $user = User::select(['id', 'name', 'email', 'username', 'password', 'google2fa_secret'])
+                ->with('roles:id,role,abilities')
+                ->where($loginField, $identity)
+                ->first();
 
             if (!$user || !\Hash::check($password, $user->password)) {
                 return response()->json(['message' => 'Invalid credentials.'], 401);

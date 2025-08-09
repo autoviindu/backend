@@ -8,6 +8,7 @@ use App\Models\Category;
 use App\Models\BlogTag;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -19,30 +20,42 @@ class BlogController extends Controller
      */
     public function index(Request $request)
     {
-        try {
-            $query = Blog::with(['user', 'categories', 'tags', 'car.brandRelation']);
-        } catch (\Exception $e) {
-            // Handle case where tables don't exist yet
-            if (str_contains($e->getMessage(), "doesn't exist")) {
-                return response()->json([
-                    'message' => 'Blog tables not yet created. Please run migrations first.',
-                    'error' => 'Database tables missing',
-                    'migration_needed' => true,
-                    'blogs' => [],
-                    'pagination' => [
-                        'current_page' => 1,
-                        'last_page' => 1,
-                        'per_page' => 15,
-                        'total' => 0,
-                        'from' => null,
-                        'to' => null,
-                    ]
-                ], 200);
+        // Cache key based on request parameters for performance
+        $cacheKey = 'admin_blogs_' . md5(serialize($request->only([
+            'search', 'status', 'type', 'category_id', 'tag_id', 'featured', 
+            'author_id', 'date_from', 'date_to', 'sort_field', 'sort_direction'
+        ])));
+        
+        return Cache::remember($cacheKey, 300, function () use ($request) {
+            try {
+                // Optimized query with selective field loading
+                $query = Blog::select([
+                    'id', 'user_id', 'car_id', 'title', 'slug', 'excerpt', 'cover_image',
+                    'type', 'status', 'featured', 'view_count', 'reading_time', 'author_name',
+                    'published_at', 'created_at', 'updated_at'
+                ])
+                ->with([
+                    'user:id,name',
+                    'categories:id,name,slug,color',
+                    'tags:id,name,slug,color',
+                    'car:id,brand_id,model,brand',
+                    'car.brandRelation:id,name'
+                ]);
+            } catch (\Exception $e) {
+                if (str_contains($e->getMessage(), "doesn't exist")) {
+                    return response()->json([
+                        'message' => 'Blog tables not yet created. Please run migrations first.',
+                        'error' => 'Database tables missing',
+                        'migration_needed' => true,
+                        'blogs' => [],
+                        'pagination' => [
+                            'current_page' => 1, 'last_page' => 1, 'per_page' => 15,
+                            'total' => 0, 'from' => null, 'to' => null
+                        ]
+                    ], 200);
+                }
+                throw $e;
             }
-            throw $e;
-        }
-
-        $query = Blog::with(['user', 'categories', 'tags', 'car.brandRelation']);
 
         // Search functionality
         if ($request->has('search') && !empty($request->search)) {
@@ -109,54 +122,50 @@ class BlogController extends Controller
         $perPage = min($request->get('per_page', 15), 100); // Max 100 items per page
         $blogs = $query->paginate($perPage);
 
-        // Transform the data
-        $transformedBlogs = $blogs->getCollection()->map(function ($blog) {
-            return [
-                'id' => $blog->id,
-                'title' => $blog->title,
-                'slug' => $blog->slug,
-                'excerpt' => $blog->excerpt_or_content,
-                'cover_image' => $blog->image_url,
-                'status' => $blog->status,
-                'type' => $blog->type,
-                'featured' => $blog->featured,
-                'view_count' => $blog->view_count ?? 0,
-                'reading_time' => $blog->reading_time,
-                'author_name' => $blog->author_name ?? $blog->user->name ?? 'Unknown',
-                'published_at' => $blog->published_at?->format('Y-m-d H:i:s'),
-                'created_at' => $blog->created_at->format('Y-m-d H:i:s'),
-                'updated_at' => $blog->updated_at->format('Y-m-d H:i:s'),
-                'categories' => $blog->categories->map(fn($cat) => [
-                    'id' => $cat->id,
-                    'name' => $cat->name,
-                    'slug' => $cat->slug,
-                    'color' => $cat->color,
-                ]),
-                'tags' => $blog->tags->map(fn($tag) => [
-                    'id' => $tag->id,
-                    'name' => $tag->name,
-                    'slug' => $tag->slug,
-                    'color' => $tag->color,
-                ]),
-                'car' => $blog->car ? [
-                    'id' => $blog->car->id,
-                    'brand' => $blog->car->brandRelation?->name ?? $blog->car->brand,
-                    'model' => $blog->car->model,
-                ] : null,
-            ];
+            // Efficient data transformation
+            $transformedBlogs = $blogs->getCollection()->map(function ($blog) {
+                return [
+                    'id' => $blog->id,
+                    'title' => $blog->title,
+                    'slug' => $blog->slug,
+                    'excerpt' => $blog->excerpt ?: ($blog->content_blocks ? 'Content available' : ''),
+                    'cover_image' => $blog->cover_image ? asset('storage/' . $blog->cover_image) : null,
+                    'status' => $blog->status,
+                    'type' => $blog->type,
+                    'featured' => (bool) $blog->featured,
+                    'view_count' => $blog->view_count ?? 0,
+                    'reading_time' => $blog->reading_time,
+                    'author_name' => $blog->author_name ?? $blog->user?->name ?? 'Unknown',
+                    'published_at' => $blog->published_at?->format('Y-m-d H:i:s'),
+                    'created_at' => $blog->created_at?->format('Y-m-d H:i:s'),
+                    'updated_at' => $blog->updated_at?->format('Y-m-d H:i:s'),
+                    'categories' => $blog->categories->map(fn($cat) => [
+                        'id' => $cat->id, 'name' => $cat->name, 'slug' => $cat->slug, 'color' => $cat->color
+                    ]),
+                    'tags' => $blog->tags->map(fn($tag) => [
+                        'id' => $tag->id, 'name' => $tag->name, 'slug' => $tag->slug, 'color' => $tag->color
+                    ]),
+                    'car' => $blog->car ? [
+                        'id' => $blog->car->id,
+                        'brand' => $blog->car->brandRelation?->name ?? $blog->car->brand,
+                        'model' => $blog->car->model,
+                    ] : null,
+                ];
+            });
+
+            return response()->json([
+                'blogs' => $transformedBlogs,
+                'pagination' => [
+                    'current_page' => $blogs->currentPage(),
+                    'last_page' => $blogs->lastPage(),
+                    'per_page' => $blogs->perPage(),
+                    'total' => $blogs->total(),
+                    'from' => $blogs->firstItem(),
+                    'to' => $blogs->lastItem(),
+                ]
+            ]);
         });
 
-        return response()->json([
-            'blogs' => $transformedBlogs,
-            'pagination' => [
-                'current_page' => $blogs->currentPage(),
-                'last_page' => $blogs->lastPage(),
-                'per_page' => $blogs->perPage(),
-                'total' => $blogs->total(),
-                'from' => $blogs->firstItem(),
-                'to' => $blogs->lastItem(),
-            ]
-        ]);
     }
 
     /**
@@ -190,8 +199,8 @@ class BlogController extends Controller
                 'seo_keywords' => $blog->seo_keywords,
                 'reading_time' => $blog->reading_time,
                 'sort_order' => $blog->sort_order,
-                'created_at' => $blog->created_at->format('Y-m-d H:i:s'),
-                'updated_at' => $blog->updated_at->format('Y-m-d H:i:s'),
+                'created_at' => $blog->created_at ? $blog->created_at->format('Y-m-d H:i:s') : null,
+                'updated_at' => $blog->updated_at ? $blog->updated_at->format('Y-m-d H:i:s') : null,
                 'categories' => $blog->categories,
                 'tags' => $blog->tags,
                 'car' => $blog->car,
@@ -455,73 +464,67 @@ class BlogController extends Controller
      */
     public function getFilterOptions()
     {
-        try {
-            $categories = Category::active()->withBlogCount()->ordered()->get();
-            $tags = BlogTag::withBlogCount()->orderBy('name')->get();
-        } catch (\Exception $e) {
-            // Handle case where tables don't exist yet
-            if (str_contains($e->getMessage(), "doesn't exist")) {
-                return response()->json([
-                    'categories' => [],
-                    'tags' => [],
-                    'authors' => [],
-                    'statuses' => [
-                        ['value' => 'draft', 'label' => 'Draft'],
-                        ['value' => 'published', 'label' => 'Published'],
-                        ['value' => 'scheduled', 'label' => 'Scheduled'],
-                        ['value' => 'archived', 'label' => 'Archived'],
-                    ],
-                    'types' => [
-                        ['value' => 'article', 'label' => 'Article'],
-                        ['value' => 'news', 'label' => 'News'],
-                        ['value' => 'review', 'label' => 'Review'],
-                        ['value' => 'guide', 'label' => 'Guide'],
-                        ['value' => 'video', 'label' => 'Video'],
-                    ],
-                    'migration_needed' => true
-                ]);
+        return Cache::remember('blog_filter_options', 1800, function () {
+            try {
+                $categories = Category::active()->withBlogCount()->ordered()->get();
+                $tags = BlogTag::withBlogCount()->orderBy('name')->get();
+            } catch (\Exception $e) {
+                if (str_contains($e->getMessage(), "doesn't exist")) {
+                    return response()->json([
+                        'categories' => [], 'tags' => [], 'authors' => [],
+                        'statuses' => [
+                            ['value' => 'draft', 'label' => 'Draft'],
+                            ['value' => 'published', 'label' => 'Published'],
+                            ['value' => 'scheduled', 'label' => 'Scheduled'],
+                            ['value' => 'archived', 'label' => 'Archived'],
+                        ],
+                        'types' => [
+                            ['value' => 'article', 'label' => 'Article'],
+                            ['value' => 'news', 'label' => 'News'],
+                            ['value' => 'review', 'label' => 'Review'],
+                            ['value' => 'guide', 'label' => 'Guide'],
+                            ['value' => 'video', 'label' => 'Video'],
+                        ],
+                        'migration_needed' => true
+                    ]);
+                }
+                throw $e;
             }
-            throw $e;
-        }
 
-        $authors = Blog::selectRaw('user_id, users.name as author_name, COUNT(*) as blog_count')
-            ->join('users', 'blogs.user_id', '=', 'users.id')
-            ->groupBy('user_id', 'users.name')
-            ->orderBy('users.name')
-            ->get();
+            $authors = Blog::selectRaw('user_id, users.name as author_name, COUNT(*) as blog_count')
+                ->join('users', 'blogs.user_id', '=', 'users.id')
+                ->groupBy('user_id', 'users.name')
+                ->orderBy('users.name')
+                ->get();
 
-        return response()->json([
-            'categories' => $categories->map(fn($cat) => [
-                'id' => $cat->id,
-                'name' => $cat->name,
-                'color' => $cat->color,
-                'blog_count' => $cat->blogs_count ?? 0
-            ]),
-            'tags' => $tags->map(fn($tag) => [
-                'id' => $tag->id,
-                'name' => $tag->name,
-                'color' => $tag->color,
-                'blog_count' => $tag->blogs_count ?? 0
-            ]),
-            'authors' => $authors->map(fn($author) => [
-                'id' => $author->user_id,
-                'name' => $author->author_name,
-                'blog_count' => $author->blog_count
-            ]),
-            'statuses' => [
-                ['value' => 'draft', 'label' => 'Draft'],
-                ['value' => 'published', 'label' => 'Published'],
-                ['value' => 'scheduled', 'label' => 'Scheduled'],
-                ['value' => 'archived', 'label' => 'Archived'],
-            ],
-            'types' => [
-                ['value' => 'article', 'label' => 'Article'],
-                ['value' => 'news', 'label' => 'News'],
-                ['value' => 'review', 'label' => 'Review'],
-                ['value' => 'guide', 'label' => 'Guide'],
-                ['value' => 'video', 'label' => 'Video'],
-            ]
-        ]);
+            return response()->json([
+                'categories' => $categories->map(fn($cat) => [
+                    'id' => $cat->id, 'name' => $cat->name, 'color' => $cat->color,
+                    'blog_count' => $cat->blogs_count ?? 0
+                ]),
+                'tags' => $tags->map(fn($tag) => [
+                    'id' => $tag->id, 'name' => $tag->name, 'color' => $tag->color,
+                    'blog_count' => $tag->blogs_count ?? 0
+                ]),
+                'authors' => $authors->map(fn($author) => [
+                    'id' => $author->user_id, 'name' => $author->author_name,
+                    'blog_count' => $author->blog_count
+                ]),
+                'statuses' => [
+                    ['value' => 'draft', 'label' => 'Draft'],
+                    ['value' => 'published', 'label' => 'Published'],
+                    ['value' => 'scheduled', 'label' => 'Scheduled'],
+                    ['value' => 'archived', 'label' => 'Archived'],
+                ],
+                'types' => [
+                    ['value' => 'article', 'label' => 'Article'],
+                    ['value' => 'news', 'label' => 'News'],
+                    ['value' => 'review', 'label' => 'Review'],
+                    ['value' => 'guide', 'label' => 'Guide'],
+                    ['value' => 'video', 'label' => 'Video'],
+                ]
+            ]);
+        });
     }
 
     /**
@@ -570,9 +573,26 @@ class BlogController extends Controller
      */
     public function publicIndex(Request $request)
     {
-        try {
-            $query = Blog::with(['user:id,name,email', 'categories:id,name,slug,color', 'tags:id,name,slug', 'car:id,brand,brand_id,model,manufacture_year', 'car.brandRelation:id,name'])
-                ->published(); // Only published blogs
+        // Cache key for public blog listing
+        $cacheKey = 'public_blogs_' . md5(serialize($request->only([
+            'type', 'types', 'search', 'featured', 'category', 'tag', 'sort', 'per_page', 'page'
+        ])));
+        
+        return Cache::remember($cacheKey, 900, function () use ($request) {
+            try {
+                $query = Blog::select([
+                    'id', 'user_id', 'car_id', 'title', 'slug', 'excerpt', 'cover_image',
+                    'type', 'status', 'featured', 'view_count', 'reading_time', 'author_name',
+                    'external_url', 'created_at', 'updated_at'
+                ])
+                ->with([
+                    'user:id,name,email',
+                    'categories:id,name,slug,color',
+                    'tags:id,name,slug',
+                    'car:id,brand_id,model,manufacture_year,brand',
+                    'car.brandRelation:id,name'
+                ])
+                ->published();
 
             // Filter by type (news, review, article)
             if ($request->has('type') && !empty($request->type)) {
@@ -636,76 +656,68 @@ class BlogController extends Controller
             $perPage = min((int)$request->get('per_page', 12), 50); // Max 50 items per page
             $blogs = $query->paginate($perPage);
 
-            // Transform the data for frontend consumption
-            $transformedBlogs = $blogs->getCollection()->map(function ($blog) {
-                return [
-                    'id' => $blog->id,
-                    'title' => $blog->title,
-                    'slug' => $blog->slug,
-                    'excerpt' => $blog->excerpt,
-                    'cover_image' => $blog->cover_image,
-                    'type' => $blog->type,
-                    'status' => $blog->status,
-                    'featured' => $blog->featured,
-                    'view_count' => $blog->view_count ?? 0,
-                    'reading_time' => $blog->reading_time ?? 1,
-                    'author_name' => $blog->author_name,
-                    'external_url' => $blog->external_url,
-                    'created_at' => $blog->created_at->toDateTimeString(),
-                    'updated_at' => $blog->updated_at->toDateTimeString(),
-                    'categories' => $blog->categories->map(fn($cat) => [
-                        'id' => $cat->id,
-                        'name' => $cat->name,
-                        'slug' => $cat->slug,
-                        'color' => $cat->color ?? '#116338',
-                    ]),
-                    'tags' => $blog->tags->map(fn($tag) => [
-                        'id' => $tag->id,
-                        'name' => $tag->name,
-                        'slug' => $tag->slug,
-                    ]),
-                    'author' => $blog->user ? [
-                        'id' => $blog->user->id,
-                        'name' => $blog->user->name,
-                        'email' => $blog->user->email,
-                    ] : null,
-                    'car' => $blog->car ? [
-                        'id' => $blog->car->id,
-                        'brand' => $blog->car->brandRelation?->name ?? $blog->car->brand,
-                        'model' => $blog->car->model,
-                        'year' => $blog->car->manufacture_year,
-                    ] : null,
-                ];
-            });
+                // Optimized data transformation for frontend
+                $transformedBlogs = $blogs->getCollection()->map(function ($blog) {
+                    return [
+                        'id' => $blog->id,
+                        'title' => $blog->title,
+                        'slug' => $blog->slug,
+                        'excerpt' => $blog->excerpt,
+                        'cover_image' => $blog->cover_image ? asset('storage/' . $blog->cover_image) : null,
+                        'type' => $blog->type,
+                        'status' => $blog->status,
+                        'featured' => (bool) $blog->featured,
+                        'view_count' => $blog->view_count ?? 0,
+                        'reading_time' => $blog->reading_time ?? 1,
+                        'author_name' => $blog->author_name,
+                        'external_url' => $blog->external_url,
+                        'created_at' => $blog->created_at->toDateTimeString(),
+                        'updated_at' => $blog->updated_at->toDateTimeString(),
+                        'categories' => $blog->categories->map(fn($cat) => [
+                            'id' => $cat->id, 'name' => $cat->name, 'slug' => $cat->slug,
+                            'color' => $cat->color ?? '#116338'
+                        ]),
+                        'tags' => $blog->tags->map(fn($tag) => [
+                            'id' => $tag->id, 'name' => $tag->name, 'slug' => $tag->slug
+                        ]),
+                        'author' => $blog->user ? [
+                            'id' => $blog->user->id, 'name' => $blog->user->name, 'email' => $blog->user->email
+                        ] : null,
+                        'car' => $blog->car ? [
+                            'id' => $blog->car->id,
+                            'brand' => $blog->car->brandRelation?->name ?? $blog->car->brand,
+                            'model' => $blog->car->model,
+                            'year' => $blog->car->manufacture_year,
+                        ] : null,
+                    ];
+                });
 
-            return response()->json([
-                'data' => $transformedBlogs,
-                'meta' => [
-                    'current_page' => $blogs->currentPage(),
-                    'last_page' => $blogs->lastPage(),
-                    'per_page' => $blogs->perPage(),
-                    'total' => $blogs->total(),
-                    'from' => $blogs->firstItem(),
-                    'to' => $blogs->lastItem(),
-                ],
-                'success' => true
-            ]);
+                return response()->json([
+                    'data' => $transformedBlogs,
+                    'meta' => [
+                        'current_page' => $blogs->currentPage(),
+                        'last_page' => $blogs->lastPage(),
+                        'per_page' => $blogs->perPage(),
+                        'total' => $blogs->total(),
+                        'from' => $blogs->firstItem(),
+                        'to' => $blogs->lastItem(),
+                    ],
+                    'success' => true
+                ]);
 
-        } catch (\Exception $e) {
-            return response()->json([
-                'message' => 'Failed to fetch blogs',
-                'error' => $e->getMessage(),
-                'data' => [],
-                'meta' => [
-                    'current_page' => 1,
-                    'last_page' => 1,
-                    'per_page' => 12,
-                    'total' => 0,
-                    'from' => null,
-                    'to' => null,
-                ]
-            ], 500);
-        }
+
+            } catch (\Exception $e) {
+                return response()->json([
+                    'message' => 'Failed to fetch blogs',
+                    'error' => $e->getMessage(),
+                    'data' => [],
+                    'meta' => [
+                        'current_page' => 1, 'last_page' => 1, 'per_page' => 12,
+                        'total' => 0, 'from' => null, 'to' => null
+                    ]
+                ], 500);
+            }
+        });
     }
 
     /**

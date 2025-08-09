@@ -3,9 +3,11 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Traits\Approvable;
 
 class Blog extends Model
 {
+    use Approvable;
     protected $fillable = [
         'user_id',
         'car_id',
@@ -127,5 +129,114 @@ class Blog extends Model
         }
         
         return '';
+    }
+
+    // ===== APPROVABLE TRAIT IMPLEMENTATIONS =====
+
+    protected function getApprovableData(): array
+    {
+        return [
+            'title' => $this->title,
+            'slug' => $this->slug,
+            'type' => $this->type,
+            'status' => $this->status,
+            'featured' => $this->featured,
+            'author_name' => $this->author_name,
+            'car_id' => $this->car_id,
+            'car_model' => $this->car?->model,
+            'excerpt' => $this->excerpt,
+            'external_url' => $this->external_url,
+            'seo_title' => $this->seo_title,
+            'seo_description' => $this->seo_description,
+            'reading_time' => $this->reading_time,
+        ];
+    }
+
+    protected function getApprovalPriority(): string
+    {
+        if ($this->featured) {
+            return 'high';
+        }
+        
+        if ($this->type === 'review' && $this->car_id) {
+            return 'high';
+        }
+        
+        if ($this->type === 'news') {
+            return 'normal';
+        }
+        
+        return 'normal';
+    }
+
+    protected function getApprovalCategory(): string
+    {
+        if ($this->wasRecentlyCreated) {
+            return 'new_listing';
+        }
+        
+        if ($this->isDirty(['content_blocks', 'title', 'excerpt'])) {
+            return 'content_update';
+        }
+        
+        if ($this->isDirty(['featured', 'status'])) {
+            return 'status_change';
+        }
+        
+        if ($this->isDirty(['seo_title', 'seo_description', 'seo_keywords'])) {
+            return 'seo_update';
+        }
+        
+        return 'general_update';
+    }
+
+    protected function getChangesSummary(?array $originalData): array
+    {
+        if (!$originalData) {
+            return ['action' => 'created'];
+        }
+        
+        $changes = [];
+        $changedFields = [];
+        
+        foreach ($this->getDirty() as $field => $newValue) {
+            $oldValue = $originalData[$field] ?? null;
+            
+            if ($oldValue !== $newValue) {
+                $changedFields[] = $field;
+                $changes['changes'][$field] = [
+                    'from' => $oldValue,
+                    'to' => $newValue
+                ];
+            }
+        }
+        
+        $changes['action'] = 'updated';
+        $changes['fields_changed'] = $changedFields;
+        $changes['change_count'] = count($changedFields);
+        
+        return $changes;
+    }
+
+    protected function getApprovalMetadata(): array
+    {
+        return [
+            'model_type' => 'blog',
+            'blog_type' => $this->type,
+            'featured' => $this->featured,
+            'has_car_relation' => $this->car_id !== null,
+            'car_model' => $this->car?->model,
+            'author_name' => $this->author_name,
+            'reading_time' => $this->reading_time,
+            'has_cover_image' => $this->cover_image !== null,
+            'has_external_url' => $this->external_url !== null,
+            'content_blocks_count' => is_array($this->content_blocks) ? count($this->content_blocks['blocks'] ?? []) : 0,
+        ];
+    }
+
+    protected function hasPendingApprovalStatus(): bool
+    {
+        return in_array('status', $this->fillable) && 
+               in_array($this->status, ['draft', 'pending_approval', 'published', 'archived']);
     }
 }

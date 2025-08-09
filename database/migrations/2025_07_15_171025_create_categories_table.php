@@ -14,8 +14,16 @@ return new class extends Migration {
             $table->id();
             $table->string('name')->unique();
             $table->string('slug')->unique();
-            $table->string('description')->nullable();
+            $table->text('description')->nullable(); // Changed to text for longer descriptions
+            $table->string('color')->nullable(); // Category color
+            $table->string('icon')->nullable(); // Category icon
+            $table->unsignedInteger('sort_order')->default(0); // Sort order
+            $table->boolean('is_active')->default(true); // Active status
             $table->timestamps();
+            
+            // Performance indexes
+            $table->index('is_active');
+            $table->index('sort_order');
         });
     }
 
