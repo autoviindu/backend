@@ -1,14 +1,15 @@
 {
-  "name": "Laravel Codespace",
+  "name": "Laravel API Devcontainer",
   "image": "mcr.microsoft.com/devcontainers/php:8.2",
 
   "features": {
+    "ghcr.io/devcontainers/features/composer:1": {},
     "ghcr.io/devcontainers/features/node:1": {
       "version": "18"
     }
   },
 
-  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y mariadb-server mariadb-client && composer install && npm install",
+  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y mariadb-server mariadb-client && composer install && php artisan key:generate",
 
   "forwardPorts": [8000, 3306],
 
@@ -28,8 +29,11 @@
   "remoteUser": "vscode",
 
   "containerEnv": {
+    "APP_ENV": "local",
+    "APP_DEBUG": "true",
+    "APP_URL": "http://localhost",
     "DB_CONNECTION": "mysql",
-    "DB_HOST": "localhost",
+    "DB_HOST": "127.0.0.1",
     "DB_PORT": "3306",
     "DB_DATABASE": "laravel",
     "DB_USERNAME": "root",
