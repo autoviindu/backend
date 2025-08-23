@@ -1,4 +1,13 @@
 {
-  "name": "PHP Codespace",
-  "image": "mcr.microsoft.com/devcontainers/php:8.1"
+  "name": "Laravel Codespace",
+  "image": "mcr.microsoft.com/devcontainers/php:8.2",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "18"
+    },
+    "ghcr.io/devcontainers/features/mysql:1": {
+      "version": "8.0"
+    }
+  },
+  "postCreateCommand": "composer install && npm install"
 }
