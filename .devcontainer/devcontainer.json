@@ -3,8 +3,8 @@
   "image": "mcr.microsoft.com/devcontainers/php:8.2",
 
   "features": {
-    "ghcr.io/devcontainers/features/composer:1": {},
-    "ghcr.io/devcontainers/features/node:1": {
+    "composer": {},
+    "node": {
       "version": "18"
     }
   },
@@ -35,8 +35,8 @@
     "DB_CONNECTION": "mysql",
     "DB_HOST": "127.0.0.1",
     "DB_PORT": "3306",
-    "DB_DATABASE": "laravel",
+    "DB_DATABASE": "siddhii_vehicles",
     "DB_USERNAME": "root",
-    "DB_PASSWORD": ""
+    "DB_PASSWORD": "root"
   }
 }
