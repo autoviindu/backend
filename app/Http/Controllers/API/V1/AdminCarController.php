@@ -4,6 +4,8 @@ namespace App\Http\Controllers\API\V1;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use App\Http\Requests\StoreCarRequest;
+use App\Http\Requests\UpdateCarRequest;
 use App\Models\NewCars as Car;
 use App\Models\BodyType;
 use App\Models\Brand;
@@ -280,7 +282,19 @@ class AdminCarController extends Controller
             'type' => 'required|string|max:100|unique:body_types,type'
         ]);
 
-        $bodyType = BodyType::create($validated);
+        // Generate slug from body type name
+        $slug = Str::slug($validated['type']);
+        $originalSlug = $slug;
+        $counter = 1;
+        while (BodyType::where('slug', $slug)->exists()) {
+            $slug = $originalSlug . '-' . $counter;
+            $counter++;
+        }
+
+        $bodyType = BodyType::create([
+            'type' => $validated['type'],
+            'slug' => $slug
+        ]);
 
         return response()->json([
             'message' => 'Body type created successfully.',
@@ -532,8 +546,18 @@ class AdminCarController extends Controller
             $logoPath = $request->file('logo')->store('brands/logos', 'public');
         }
 
+        // Generate slug from brand name
+        $slug = Str::slug($validated['name']);
+        $originalSlug = $slug;
+        $counter = 1;
+        while (Brand::where('slug', $slug)->exists()) {
+            $slug = $originalSlug . '-' . $counter;
+            $counter++;
+        }
+
         $brand = Brand::create([
             'name' => $validated['name'],
+            'slug' => $slug,
             'description' => $validated['description'] ?? null,
             'country_of_origin' => $validated['country_of_origin'] ?? null,
             'logo_path' => $logoPath,
@@ -569,6 +593,18 @@ class AdminCarController extends Controller
                 Storage::disk('public')->delete($brand->logo_path);
             }
             $validated['logo_path'] = $request->file('logo')->store('brands/logos', 'public');
+        }
+
+        // Generate slug from brand name if name is being updated
+        if (isset($validated['name'])) {
+            $slug = Str::slug($validated['name']);
+            $originalSlug = $slug;
+            $counter = 1;
+            while (Brand::where('slug', $slug)->where('id', '!=', $id)->exists()) {
+                $slug = $originalSlug . '-' . $counter;
+                $counter++;
+            }
+            $validated['slug'] = $slug;
         }
 
         $brand->update($validated);
@@ -610,30 +646,9 @@ class AdminCarController extends Controller
      * POST /admin/cars
      * Create a new car with all related data
      */
-    public function store(Request $request)
+    public function store(StoreCarRequest $request)
     {
-        $validated = $request->validate([
-            'model' => 'required|string|max:191',
-            'brand_id' => 'required|exists:brands,id',
-            'manufacture_year' => 'required|integer|min:1900|max:' . (date('Y') + 5),
-            'manufacture_company' => 'required|string|max:191',
-            'warranty_period' => 'nullable|string|max:100',
-            'payment_mode' => 'nullable|string|max:100',
-            'descriptions' => 'nullable|string',
-'is_upcoming' => 'boolean',
-'is_featured' => 'boolean',
-'launch_date' => 'nullable|date',
-            'status' => 'required|in:published,editing',
-            'popularity_score' => 'integer|min:0',
-            'body_type_id' => 'required|exists:body_types,id',
-            'engine_type' => 'required|in:ICE,Electric,Hybrid',
-            'variants' => 'required|json',
-            'powertrains' => 'nullable|json', // Array of powertrain data if needed
-            'brochure' => 'nullable|file|mimes:pdf,doc,docx|max:20480',
-            'cover_image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:5120',
-            'image_metadata' => 'nullable|json',
-            'car_contents' => 'nullable|json',
-        ]);
+        $validated = $request->validated();
 
         DB::beginTransaction();
         
@@ -684,8 +699,8 @@ class AdminCarController extends Controller
 
             // Create variants with all related data
             if ($request->has('variants')) {
-                $variants = json_decode($request->variants, true);
-                foreach ($variants as $variantData) {
+                $variants = json_decode($request->input('variants'), true);
+                foreach ($variants as $variantIndex => $variantData) {
                     // Ensure powertrain_id is provided (required by database)
                     if (empty($variantData['powertrain_id'])) {
                         throw new \Exception("Powertrain ID is required for variant: {$variantData['variant_name']}");
@@ -748,13 +763,13 @@ class AdminCarController extends Controller
                     }
 
                     // Handle color images for this variant
-                    $this->handleVariantColorImages($variant->id, $request, $variantData, $brand->name, $car->model);
+                    $this->handleVariantColorImages($variant->id, $request, $variantData, $brand->name, $car->model, $variantIndex);
                 }
             }
 
             // Handle car images with proper categorization
             if ($request->has('image_metadata')) {
-                $imageMetadata = json_decode($request->image_metadata, true);
+                $imageMetadata = json_decode($request->input('image_metadata'), true);
                 foreach ($imageMetadata as $metadata) {
                     $index = $metadata['index'];
                     $fileKey = "car_images.{$index}";
@@ -831,32 +846,11 @@ class AdminCarController extends Controller
      * PUT /admin/cars/{id}
      * Update an existing car
      */
-public function update(Request $request, $id)
+public function update(UpdateCarRequest $request, $id)
 {
     $car = Car::findOrFail($id);
 
-    $validated = $request->validate([
-        'model' => 'sometimes|required|string|max:191',
-        'brand_id' => 'sometimes|required|exists:brands,id',
-        'manufacture_year' => 'sometimes|required|integer|min:1900|max:' . (date('Y') + 5),
-        'manufacture_company' => 'sometimes|required|string|max:191',
-        'warranty_period' => 'sometimes|nullable|string|max:100',
-        'payment_mode' => 'sometimes|nullable|string|max:100',
-        'descriptions' => 'sometimes|nullable|string',
-        'is_upcoming' => 'sometimes|boolean',
-        'is_featured' => 'sometimes|boolean',
-        'launch_date' => 'sometimes|nullable|date',
-        'status' => 'sometimes|required|in:published,editing',
-        'popularity_score' => 'sometimes|integer|min:0',
-        'body_type_id' => 'sometimes|required|exists:body_types,id',
-        'car_type' => 'sometimes|required|in:ICE,Electric,Hybrid',
-        'variants' => 'sometimes|json',
-        'brochure' => 'sometimes|nullable|file|mimes:pdf,doc,docx|max:20480',
-        'cover_image' => 'sometimes|nullable|image|mimes:jpeg,png,jpg,gif|max:5120',
-        'image_metadata' => 'sometimes|nullable|json',
-        'existing_images' => 'sometimes|nullable|json',
-        'car_contents' => 'sometimes|nullable|json',
-    ]);
+    $validated = $request->validated();
 
     DB::beginTransaction();
     
@@ -883,7 +877,7 @@ public function update(Request $request, $id)
 
         // Update variants if provided
         if ($request->has('variants')) {
-            $variants = json_decode($request->variants, true);
+            $variants = json_decode($request->input('variants'), true);
             foreach ($variants as $variantData) {
                 if (isset($variantData['id'])) {
                     // Update existing variant
@@ -908,7 +902,7 @@ public function update(Request $request, $id)
 
         // Handle existing images metadata updates
         if ($request->has('existing_images')) {
-            $existingImages = json_decode($request->existing_images, true);
+            $existingImages = json_decode($request->input('existing_images'), true);
             foreach ($existingImages as $imgData) {
                 if (isset($imgData['id'])) {
                     Images::where('id', $imgData['id'])->update([
@@ -924,7 +918,7 @@ public function update(Request $request, $id)
 
         // Handle new images
         if ($request->has('image_metadata')) {
-            $imageMetadata = json_decode($request->image_metadata, true);
+            $imageMetadata = json_decode($request->input('image_metadata'), true);
             foreach ($imageMetadata as $metadata) {
                 $index = $metadata['index'];
                 $fileKey = "car_images.{$index}";
@@ -953,7 +947,7 @@ public function update(Request $request, $id)
             CarContent::where('car_id', $car->id)->delete();
             
             // Create new contents
-            $carContents = json_decode($request->car_contents, true);
+            $carContents = json_decode($request->input('car_contents'), true);
             foreach ($carContents as $contentData) {
                 CarContent::create([
                     'car_id' => $car->id,
@@ -1021,12 +1015,10 @@ public function show($id)
         // First try to find the car without relationships
         $car = Car::findOrFail($id);
         
-        \Log::info('Car found:', $car->toArray());
-        
         // Then load relationships that exist
         $car->load([
             'brandRelation',
-            'bodyType', 
+            'bodyType',
             'images',
             'carContents',
             'carVarients.CarColors',
@@ -1045,17 +1037,6 @@ public function show($id)
             'carVarients.HybridBatteryRange',
             'carVarients.HybridEngineMotorPerformance',
             'carVarients.powertrain'
-        ]);
-
-        \Log::info('Car with relationships:', [
-            'car_id' => $car->id,
-            'has_brand' => !is_null($car->brandRelation),
-            'has_body_type' => !is_null($car->bodyType),
-            'images_count' => $car->images->count(),
-            'contents_count' => $car->carContents->count(),
-            'variants_count' => $car->carVarients->count(),
-            'brand_data' => $car->brandRelation ? $car->brandRelation->toArray() : null,
-            'body_type_data' => $car->bodyType ? $car->bodyType->toArray() : null
         ]);
 
         return response()->json([
@@ -1086,9 +1067,6 @@ private function createVariantDimensions($variantId, $dimensions)
     if (!empty($filteredDimensions)) {
         CarDimension::create(array_merge(['variant_id' => $variantId], $filteredDimensions));
     }
-
-    // Log creation
-    Log::info('Variant dimensions created for variant ID: ' . $variantId, $filteredDimensions);
 }
 
 private function createChassisSpecs($variantId, $chassisSpecs)
@@ -1100,9 +1078,6 @@ private function createChassisSpecs($variantId, $chassisSpecs)
     if (!empty($filteredSpecs)) {
         CarChassisSpec::create(array_merge(['variant_id' => $variantId], $filteredSpecs));
     }
-
-    // Log creation
-    Log::info('Chassis specs created for variant ID: ' . $variantId, $filteredSpecs);
 }
 
     private function createSafetyFeatures($variantId, $safetyFeatures)
@@ -1168,8 +1143,9 @@ private function createChassisSpecs($variantId, $chassisSpecs)
     {
         // ICE Engine Performance
         if (isset($variantData['iceFields']['engine_performance'])) {
+            // Filter out only null values, but keep empty strings and whitespace
             $engineData = array_filter($variantData['iceFields']['engine_performance'], function($value) {
-                return $value !== null && $value !== '';
+                return $value !== null;
             });
             if (!empty($engineData)) {
                 IceEngineAndPerformance::create(array_merge(['variant_id' => $variantId], $engineData));
@@ -1202,9 +1178,23 @@ private function createChassisSpecs($variantId, $chassisSpecs)
                 return $value !== null && $value !== '';
             });
             if (!empty($warrantyData)) {
-                IceWarrantyAndAssistance::create(array_merge(['variant_id' => $variantId], $warrantyData));
+                // Convert roadside_assistance from string to boolean
+                if (isset($warrantyData['roadside_assistance'])) {
+                    // If it's a string that indicates availability, convert to true
+                    // If it's already a boolean, keep as is
+                    if (is_string($warrantyData['roadside_assistance'])) {
+                        $warrantyData['roadside_assistance'] = !empty($warrantyData['roadside_assistance']) && strtolower($warrantyData['roadside_assistance']) !== 'no' && strtolower($warrantyData['roadside_assistance']) !== 'false';
+                    }
+                }
+                
+                // Get the car ID from the variant
+                $variant = CarVarient::find($variantId);
+                if ($variant) {
+                    IceWarrantyAndAssistance::create(array_merge(['car_id' => $variant->car_id], $warrantyData));
+                }
             }
         }
+
     }
 
     private function createElectricMotorData($variantId, $variantData)
@@ -1235,7 +1225,11 @@ private function createChassisSpecs($variantId, $chassisSpecs)
                 return $value !== null && $value !== '';
             });
             if (!empty($warrantyData)) {
-                ElectricWarrantyService::create(array_merge(['variant_id' => $variantId], $warrantyData));
+                // Get the car ID from the variant
+                $variant = CarVarient::find($variantId);
+                if ($variant) {
+                    ElectricWarrantyService::create(array_merge(['car_id' => $variant->car_id], $warrantyData));
+                }
             }
         }
     }
@@ -1268,7 +1262,11 @@ private function createChassisSpecs($variantId, $chassisSpecs)
                 return $value !== null && $value !== '';
             });
             if (!empty($warrantyData)) {
-                HybridWarrantyService::create(array_merge(['variant_id' => $variantId], $warrantyData));
+                // Get the car ID from the variant
+                $variant = CarVarient::find($variantId);
+                if ($variant) {
+                    HybridWarrantyService::create(array_merge(['car_id' => $variant->car_id], $warrantyData));
+                }
             }
         }
     }
@@ -1288,9 +1286,22 @@ private function createChassisSpecs($variantId, $chassisSpecs)
     {
         foreach ($premiumFeatures as $featureId => $value) {
             if ($value !== null && $value !== '') {
+                // Convert feature name to ID if it's not numeric
+                $actualFeatureId = $featureId;
+                if (!is_numeric($featureId)) {
+                    // Look up the feature by name to get its ID
+                    $feature = PremiumFeature::where('feature_name', $featureId)->first();
+                    if ($feature) {
+                        $actualFeatureId = $feature->id;
+                    } else {
+                        // Skip this feature if we can't find it by name
+                        continue;
+                    }
+                }
+                
                 CarPremiumFeatureValue::create([
                     'variant_id' => $variantId,
-                    'premium_feature_id' => $featureId,
+                    'premium_feature_id' => $actualFeatureId,
                     'value' => $value
                 ]);
             }
@@ -1299,7 +1310,7 @@ private function createChassisSpecs($variantId, $chassisSpecs)
 
     private function createCarContents($carId, $request)
     {
-        $carContents = json_decode($request->car_contents, true);
+        $carContents = json_decode($request->input('car_contents'), true);
         
         foreach ($carContents as $contentIndex => $contentData) {
             $content = CarContent::create([
@@ -1330,57 +1341,119 @@ private function createChassisSpecs($variantId, $chassisSpecs)
             }
         }
     }
-
-    private function handleVariantColorImages($variantId, $request, $variantData, $brandName, $carModel)
-    {
-        // Handle color images specific to this variant
-        if (isset($variantData['color_images']) && is_array($variantData['color_images'])) {
-            foreach ($variantData['color_images'] as $colorImageIndex => $colorImageData) {
-                $fileKey = "variant_color_images.{$variantId}.{$colorImageIndex}";
+private function handleVariantColorImages($variantId, $request, $variantData, $brandName, $carModel, $variantIndex = 0)
+{
+    \Log::info("=== VARIANT COLOR IMAGES DEBUG ===");
+    \Log::info("Processing variant index: {$variantIndex}, variant ID: {$variantId}");
+    \Log::info("Variant data colors:", ['colors' => $variantData['colors'] ?? 'not set']);
+    
+    // Handle color images specific to this variant
+    if (isset($variantData['colors']) && is_array($variantData['colors'])) {
+        \Log::info("Found " . count($variantData['colors']) . " colors for variant {$variantIndex}");
+        
+        foreach ($variantData['colors'] as $colorImageIndex => $colorImageData) {
+            \Log::info("Processing color {$colorImageIndex} for variant {$variantIndex}");
+            \Log::info("Color data:", $colorImageData);
+            
+            // Create CarVarientColors record if color data is provided
+            $colorId = null;
+            if (isset($colorImageData['color_code'])) {
+                $color = \App\Models\CarVarientColors::create([
+                    'variant_id' => $variantId,
+                    'color_code' => is_array($colorImageData['color_code']) ? $colorImageData['color_code'] : [$colorImageData['color_code']],
+                ]);
+                $colorId = $color->id;
+                \Log::info("Created color record with ID: {$colorId} for variant {$variantId}");
+            }
+            
+            // Handle color images sent as part of the color data structure
+            if (isset($colorImageData['images']) && is_array($colorImageData['images'])) {
+                \Log::info("Found " . count($colorImageData['images']) . " images for color {$colorImageIndex}");
+                
+                // The frontend sends files as arrays, so we need to access them as arrays
+                $fileKey = "variant_{$variantIndex}_color_{$colorImageIndex}_images";
+                \Log::info("Looking for file key: {$fileKey}");
                 
                 if ($request->hasFile($fileKey)) {
-                    $file = $request->file($fileKey);
-                    $imagePath = $file->store('new-cars/variants/colors', 'public');
+                    $files = $request->file($fileKey);
+                    \Log::info("Found " . count($files) . " files for key: {$fileKey}");
                     
-                    Images::create([
-                        'car_id' => null, // Color images are NOT connected to car
-                        'variant_id' => $variantId, // Color images are connected to variant only
-                        'url' => $imagePath,
-                        'type' => 'color',
-                        'alt_text' => $colorImageData['alt_text'] ?? $brandName . ' ' . $carModel . ' Color',
-                        'caption' => $colorImageData['caption'] ?? 'Color Option',
-                        'is_primary' => false, // Color images are never primary
-                    ]);
+                    foreach ($files as $imageIndex => $file) {
+                        $imagePath = $file->store('new-cars/variants/colors', 'public');
+                        
+                        $imageRecord = Images::create([
+                            'car_id' => null,
+                            'variant_id' => $variantId,
+                            'color_id' => $colorId,
+                            'url' => $imagePath,
+                            'type' => 'color',
+                            'alt_text' => $colorImageData['alt_text'] ?? $brandName . ' ' . $carModel . ' Color',
+                            'caption' => $colorImageData['caption'] ?? 'Color Option',
+                            'is_primary' => false,
+                        ]);
+                        
+                        \Log::info("Created image record:", [
+                            'id' => $imageRecord->id,
+                            'variant_id' => $imageRecord->variant_id,
+                            'color_id' => $imageRecord->color_id,
+                            'url' => $imageRecord->url,
+                            'file_key' => $fileKey,
+                            'image_index' => $imageIndex
+                        ]);
+                    }
+                } else {
+                    \Log::warning("File not found for key: {$fileKey}");
+                    \Log::info("Available files:", array_keys($request->allFiles()));
                 }
+            } else {
+                \Log::warning("No images found in color data for color {$colorImageIndex}");
             }
         }
-
-        // Also handle general image_metadata that contains color type images for variants
-        if ($request->has('image_metadata')) {
-            $imageMetadata = json_decode($request->image_metadata, true);
+    } else {
+        \Log::warning("No colors found in variant data for variant {$variantIndex}");
+    }
+    
+    // Also handle general image_metadata that contains color type images for variants
+    if ($request->has('image_metadata')) {
+        $imageMetadata = json_decode($request->image_metadata, true);
+        if (is_array($imageMetadata)) {
             foreach ($imageMetadata as $metadata) {
-                if ($metadata['type'] === 'color' && isset($metadata['variant_id']) && $metadata['variant_id'] == $variantId) {
-                    $index = $metadata['index'];
-                    $fileKey = "car_images.{$index}";
+                if (isset($metadata['type']) && $metadata['type'] === 'color' && isset($metadata['variant_index']) && $metadata['variant_index'] == $variantIndex) {
+                    // Create CarVarientColors record if color data is provided
+                    $colorId = null;
+                    if (isset($metadata['color_code'])) {
+                        $color = \App\Models\CarVarientColors::create([
+                            'variant_id' => $variantId,
+                            'color_code' => is_array($metadata['color_code']) ? $metadata['color_code'] : [$metadata['color_code']],
+                        ]);
+                        $colorId = $color->id;
+                    }
+                    
+                    $index = $metadata['index'] ?? 0;
+                    $fileKey = "variant_{$variantIndex}_color_images.{$index}";
                     
                     if ($request->hasFile($fileKey)) {
                         $file = $request->file($fileKey);
                         $imagePath = $file->store('new-cars/variants/colors', 'public');
                         
                         Images::create([
-                            'car_id' => null, // Color images are NOT connected to car
-                            'variant_id' => $variantId, // Color images are connected to variant only
+                            'car_id' => null,
+                            'variant_id' => $variantId,
+                            'color_id' => $colorId,
                             'url' => $imagePath,
                             'type' => 'color',
                             'alt_text' => $metadata['alt_text'] ?? $brandName . ' ' . $carModel . ' Color',
                             'caption' => $metadata['caption'] ?? 'Color Option',
-                            'is_primary' => false, // Color images are never primary
+                            'is_primary' => false,
                         ]);
                     }
                 }
             }
         }
     }
+    
+    \Log::info("=== END VARIANT COLOR IMAGES DEBUG ===");
+}
 
     /**
      * Upload images for a car in chunks

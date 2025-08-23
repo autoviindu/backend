@@ -25,6 +25,22 @@ class DotmServiceRequest extends Model
         'customer_address',
         'customer_citizenship',
         'service_data',
+        // New structured fields
+        'service_category',
+        'other_service_category',
+        'vehicle_type',
+        'vehicle_brand_model',
+        'vehicle_manufacture_year',
+        'vehicle_fuel_type',
+        'vehicle_registration_number',
+        'customer_alt_phone',
+        'province_municipality',
+        'needs_document_pickup_dropoff',
+        'wants_appointment_assistance',
+        'wants_sms_phone_updates',
+        'info_confirmed',
+        'terms_agreed',
+        // End of new fields
         'submitted_documents',
         'additional_requirements',
         'customer_notes',
@@ -54,6 +70,12 @@ class DotmServiceRequest extends Model
         'submitted_at' => 'datetime',
         'started_processing_at' => 'datetime',
         'completed_at' => 'datetime',
+        // New field casts
+        'needs_document_pickup_dropoff' => 'boolean',
+        'wants_appointment_assistance' => 'boolean',
+        'wants_sms_phone_updates' => 'boolean',
+        'info_confirmed' => 'boolean',
+        'terms_agreed' => 'boolean',
     ];
 
     /**

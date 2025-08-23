@@ -62,6 +62,11 @@ class BrandsAndBodyTypesSeeder extends Seeder
         ];
 
         foreach ($bodyTypes as $bodyTypeData) {
+            // Generate slug from type if not provided
+            if (!isset($bodyTypeData['slug'])) {
+                $bodyTypeData['slug'] = \Illuminate\Support\Str::slug($bodyTypeData['type']);
+            }
+            
             BodyType::firstOrCreate(
                 ['type' => $bodyTypeData['type']],
                 $bodyTypeData

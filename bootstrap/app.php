@@ -12,6 +12,7 @@ use App\Http\Middleware\ApiRateLimit;
 use App\Http\Middleware\ApiLogger;
 use App\Http\Middleware\ApiCacheMiddleware;
 use App\Http\Middleware\ConfigureUploadLimits;
+use App\Http\Middleware\CheckDotmAccess;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -33,9 +34,11 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
         
         $middleware->alias([
+            'jwt.auth'   => \Tymon\JWTAuth\Http\Middleware\Authenticate::class,
             'admin.super' => AdminOrSuperAdmin::class,
             'ability'     => Ability::class,
             'superadmin' => SuperAdmin::class,
+            'dotm.access' => CheckDotmAccess::class,
             'api.rate'   => ApiRateLimit::class,
             'api.log'    => ApiLogger::class,
             'api.cache'  => ApiCacheMiddleware::class,

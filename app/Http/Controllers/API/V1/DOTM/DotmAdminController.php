@@ -37,16 +37,16 @@ class DotmAdminController extends Controller
                 ->orderBy('created_at', 'desc')
                 ->limit(10)
                 ->get()
-                ->map(function ($request) {
+                ->map(function ($serviceRequest) {
                     return [
-                        'id' => $request->id,
-                        'request_number' => $request->request_number,
-                        'service_name' => $request->service->name,
-                        'customer_name' => $request->customer_name,
-                        'status' => $request->status,
-                        'status_display' => $request->status_display,
-                        'created_at' => $request->created_at->format('M j, Y g:i A'),
-                        'created_ago' => $request->created_at->diffForHumans(),
+                        'id' => $serviceRequest->id,
+                        'request_number' => $serviceRequest->request_number,
+                        'service_name' => $serviceRequest->service->name,
+                        'customer_name' => $serviceRequest->customer_name,
+                        'status' => $serviceRequest->status,
+                        'status_display' => $serviceRequest->status_display,
+                        'created_at' => $serviceRequest->created_at->format('M j, Y g:i A'),
+                        'created_ago' => $serviceRequest->created_at->diffForHumans(),
                     ];
                 });
 
@@ -118,35 +118,35 @@ class DotmAdminController extends Controller
                            ->skip(($page - 1) * $limit)
                            ->limit($limit)
                            ->get()
-                           ->map(function ($request) {
+                           ->map(function ($serviceRequest) {
                                return [
-                                   'id' => $request->id,
-                                   'request_number' => $request->request_number,
+                                   'id' => $serviceRequest->id,
+                                   'request_number' => $serviceRequest->request_number,
                                    'service' => [
-                                       'id' => $request->service->id,
-                                       'name' => $request->service->name,
-                                       'category' => $request->service->category->name,
+                                       'id' => $serviceRequest->service->id,
+                                       'name' => $serviceRequest->service->name,
+                                       'category' => $serviceRequest->service->category->name,
                                    ],
                                    'customer' => [
-                                       'name' => $request->customer_name,
-                                       'phone' => $request->customer_phone,
-                                       'email' => $request->customer_email,
+                                       'name' => $serviceRequest->customer_name,
+                                       'phone' => $serviceRequest->customer_phone,
+                                       'email' => $serviceRequest->customer_email,
                                    ],
-                                   'status' => $request->status,
-                                   'status_display' => $request->status_display,
-                                   'priority' => $request->priority,
-                                   'priority_display' => $request->priority_display,
-                                   'assigned_staff' => $request->assignedStaff ? [
-                                       'id' => $request->assignedStaff->id,
-                                       'name' => $request->assignedStaff->name,
+                                   'status' => $serviceRequest->status,
+                                   'status_display' => $serviceRequest->status_display,
+                                   'priority' => $serviceRequest->priority,
+                                   'priority_display' => $serviceRequest->priority_display,
+                                   'assigned_staff' => $serviceRequest->assignedStaff ? [
+                                       'id' => $serviceRequest->assignedStaff->id,
+                                       'name' => $serviceRequest->assignedStaff->name,
                                    ] : null,
-                                   'estimated_cost' => $request->estimated_cost,
-                                   'payment_status' => $request->payment_status,
-                                   'estimated_completion_date' => $request->estimated_completion_date?->format('M j, Y'),
-                                   'created_at' => $request->created_at->format('M j, Y g:i A'),
-                                   'submitted_at' => $request->submitted_at?->format('M j, Y g:i A'),
-                                   'progress_percentage' => $request->progress_percentage,
-                                   'is_overdue' => $request->isOverdue(),
+                                   'estimated_cost' => $serviceRequest->estimated_cost,
+                                   'payment_status' => $serviceRequest->payment_status,
+                                   'estimated_completion_date' => $serviceRequest->estimated_completion_date?->format('M j, Y'),
+                                   'created_at' => $serviceRequest->created_at->format('M j, Y g:i A'),
+                                   'submitted_at' => $serviceRequest->submitted_at?->format('M j, Y g:i A'),
+                                   'progress_percentage' => $serviceRequest->progress_percentage,
+                                   'is_overdue' => $serviceRequest->isOverdue(),
                                ];
                            });
 
@@ -386,6 +386,142 @@ class DotmAdminController extends Controller
     }
 
     /**
+     * Get all documents (with optional status filter).
+     */
+    public function getDocuments(Request $request): JsonResponse
+    {
+        try {
+            $page = max(1, (int)$request->get('page', 1));
+            $limit = min((int)$request->get('limit', 20), 50);
+            $status = $request->get('status'); // pending, verified, rejected
+            $userId = $request->get('user_id'); // filter by specific user
+            $search = $request->get('search'); // search by customer name or request number
+
+            $query = DotmDocument::with([
+                'request:id,request_number,customer_name,user_id',
+                'request.service:id,name',
+                'request.user:id,name,email'
+            ]);
+
+            if ($status === 'pending') {
+                $query->unverified();
+            } elseif ($status === 'verified') {
+                $query->where('is_verified', true);
+            } elseif ($status === 'rejected') {
+                $query->where('verification_status', 'rejected');
+            }
+
+            // Filter by user if specified
+            if ($userId) {
+                $query->whereHas('request', function ($q) use ($userId) {
+                    $q->where('user_id', $userId);
+                });
+            }
+
+            // Search functionality
+            if ($search) {
+                $query->whereHas('request', function ($q) use ($search) {
+                    $q->where('customer_name', 'like', "%{$search}%")
+                      ->orWhere('request_number', 'like', "%{$search}%");
+                });
+            }
+
+            $total = $query->count();
+            $documents = $query->orderBy('created_at', 'desc')
+                             ->skip(($page - 1) * $limit)
+                             ->limit($limit)
+                             ->get()
+                             ->map(function ($document) {
+                                 return [
+                                     'id' => $document->id,
+                                     'document_type' => $document->document_type,
+                                     'document_type_display' => $document->document_type_display,
+                                     'original_filename' => $document->original_filename,
+                                     'file_size' => $document->formatted_file_size,
+                                     'mime_type' => $document->mime_type,
+                                     'is_verified' => $document->is_verified,
+                                     'verification_status' => $document->verification_status,
+                                     'verified_at' => $document->verified_at?->format('M j, Y g:i A'),
+                                     'verification_notes' => $document->verification_notes,
+                                     'request' => [
+                                         'id' => $document->request?->id,
+                                         'request_number' => $document->request?->request_number,
+                                         'customer_name' => $document->request?->customer_name,
+                                         'service_name' => $document->request?->service?->name ?? 'Unknown Service',
+                                         'user' => [
+                                             'id' => $document->request?->user?->id,
+                                             'name' => $document->request?->user?->name ?? $document->request?->customer_name,
+                                             'email' => $document->request?->user?->email,
+                                         ],
+                                     ],
+                                     'uploaded_at' => $document->created_at->format('M j, Y g:i A'),
+                                     'uploaded_ago' => $document->created_at->diffForHumans(),
+                                 ];
+                             });
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'documents' => $documents,
+                    'pagination' => [
+                        'current_page' => $page,
+                        'total_pages' => ceil($total / $limit),
+                        'total_items' => $total,
+                        'per_page' => $limit,
+                        'has_next_page' => ($page * $limit) < $total,
+                        'has_prev_page' => $page > 1,
+                    ],
+                ],
+            ]);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to fetch documents.',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+            ], 500);
+        }
+    }
+
+    /**
+     * Get users who have submitted documents.
+     */
+    public function getDocumentUsers(Request $request): JsonResponse
+    {
+        try {
+            $users = DotmServiceRequest::select('user_id', 'customer_name')
+                ->with('user:id,name,email')
+                ->whereHas('documents')
+                ->groupBy('user_id', 'customer_name')
+                ->get()
+                ->map(function ($request) {
+                    return [
+                        'id' => $request->user_id,
+                        'name' => $request->user?->name ?? $request->customer_name,
+                        'email' => $request->user?->email,
+                        'customer_name' => $request->customer_name,
+                        'document_count' => DotmDocument::whereHas('request', function ($q) use ($request) {
+                            $q->where('user_id', $request->user_id);
+                        })->count(),
+                    ];
+                })
+                ->sortBy('name')
+                ->values();
+
+            return response()->json([
+                'success' => true,
+                'data' => $users,
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to fetch document users.',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+            ], 500);
+        }
+    }
+
+    /**
      * Get pending documents for verification.
      */
     public function getPendingDocuments(Request $request): JsonResponse
@@ -395,8 +531,9 @@ class DotmAdminController extends Controller
             $limit = min((int)$request->get('limit', 20), 50);
 
             $query = DotmDocument::with([
-                'request:id,request_number,customer_name',
-                'request.service:id,name'
+                'request:id,request_number,customer_name,user_id',
+                'request.service:id,name',
+                'request.user:id,name,email'
             ])->unverified();
 
             $total = $query->count();
@@ -413,10 +550,15 @@ class DotmAdminController extends Controller
                                      'file_size' => $document->formatted_file_size,
                                      'mime_type' => $document->mime_type,
                                      'request' => [
-                                         'id' => $document->request->id,
-                                         'request_number' => $document->request->request_number,
-                                         'customer_name' => $document->request->customer_name,
-                                         'service_name' => $document->request->service->name,
+                                         'id' => $document->request?->id,
+                                         'request_number' => $document->request?->request_number,
+                                         'customer_name' => $document->request?->customer_name,
+                                         'service_name' => $document->request?->service?->name ?? 'Unknown Service',
+                                         'user' => [
+                                             'id' => $document->request?->user?->id,
+                                             'name' => $document->request?->user?->name ?? $document->request?->customer_name,
+                                             'email' => $document->request?->user?->email,
+                                         ],
                                      ],
                                      'uploaded_at' => $document->created_at->format('M j, Y g:i A'),
                                      'uploaded_ago' => $document->created_at->diffForHumans(),
@@ -453,20 +595,21 @@ class DotmAdminController extends Controller
     public function getAvailableStaff(): JsonResponse
     {
         try {
-            // TODO: Implement proper staff role checking
-            // For now, get users with admin abilities
-            $staff = User::whereHas('abilities', function ($query) {
-                $query->where('name', 'view'); // or specific DOTM ability
+            // Get users with staff, admin, or superadmin roles
+            $staff = User::whereHas('roles', function ($query) {
+                $query->whereIn('role', ['staff', 'admin', 'superadmin']);
             })
             ->select('id', 'name', 'email')
+            ->with('roles')
             ->get()
             ->map(function ($user) {
                 return [
                     'id' => $user->id,
                     'name' => $user->name,
                     'email' => $user->email,
+                    'roles' => $user->roles->pluck('role')->toArray(),
                     'active_requests' => DotmServiceRequest::where('assigned_staff_id', $user->id)
-                        ->pending()
+                        ->whereIn('status', ['submitted', 'under_review', 'in_progress', 'documents_required'])
                         ->count(),
                 ];
             });
@@ -482,6 +625,335 @@ class DotmAdminController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Failed to fetch available staff.',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+            ], 500);
+        }
+    }
+
+    /**
+     * Get detailed information about a specific request (Admin endpoint).
+     */
+    public function getRequestDetails(int $requestId): JsonResponse
+    {
+        try {
+            $serviceRequest = DotmServiceRequest::with([
+                'service:id,name,description,category_id',
+                'service.category:id,name',
+                'documents:id,request_id,document_type,original_filename,is_verified,verified_at,verification_notes',
+                'messages' => function ($query) {
+                    $query->with('sender:id,name')->orderBy('created_at', 'asc');
+                },
+                'statusHistory' => function ($query) {
+                    $query->with('changedBy:id,name')->orderBy('created_at', 'desc');
+                },
+                'assignedStaff:id,name,email',
+                'payments',
+                'user:id,name,email'
+            ])->findOrFail($requestId);
+
+            $requestData = [
+                'id' => $serviceRequest->id,
+                'request_number' => $serviceRequest->request_number,
+                'status' => $serviceRequest->status,
+                'status_display' => $serviceRequest->status_display,
+                'priority' => $serviceRequest->priority,
+                'priority_display' => $serviceRequest->priority_display,
+                'service' => [
+                    'id' => $serviceRequest->service->id,
+                    'name' => $serviceRequest->service->name,
+                    'description' => $serviceRequest->service->description,
+                    'category' => $serviceRequest->service->category->name,
+                ],
+                'customer_info' => [
+                    'name' => $serviceRequest->customer_name,
+                    'phone' => $serviceRequest->customer_phone,
+                    'email' => $serviceRequest->customer_email,
+                    'address' => $serviceRequest->customer_address,
+                    'citizenship' => $serviceRequest->customer_citizenship,
+                ],
+                'user_info' => $serviceRequest->user ? [
+                    'id' => $serviceRequest->user->id,
+                    'name' => $serviceRequest->user->name,
+                    'email' => $serviceRequest->user->email,
+                ] : null,
+                'processing_info' => [
+                    'assigned_staff' => $serviceRequest->assignedStaff ? [
+                        'id' => $serviceRequest->assignedStaff->id,
+                        'name' => $serviceRequest->assignedStaff->name,
+                        'email' => $serviceRequest->assignedStaff->email,
+                    ] : null,
+                    'estimated_completion_date' => $serviceRequest->estimated_completion_date?->format('M j, Y'),
+                    'actual_completion_date' => $serviceRequest->actual_completion_date?->format('M j, Y'),
+                    'dotm_office_location' => $serviceRequest->dotm_office_location,
+                    'dotm_application_number' => $serviceRequest->dotm_application_number,
+                    'dotm_tracking_number' => $serviceRequest->dotm_tracking_number,
+                ],
+                'financial_info' => [
+                    'estimated_cost' => $serviceRequest->estimated_cost,
+                    'final_cost' => $serviceRequest->final_cost,
+                    'payment_status' => $serviceRequest->payment_status,
+                    'payment_method' => $serviceRequest->payment_method,
+                ],
+                'service_data' => $serviceRequest->service_data,
+                'additional_requirements' => $serviceRequest->additional_requirements,
+                'customer_notes' => $serviceRequest->customer_notes,
+                'documents' => $serviceRequest->documents->map(function ($doc) {
+                    return [
+                        'id' => $doc->id,
+                        'document_type' => $doc->document_type,
+                        'document_type_display' => $doc->document_type_display,
+                        'original_filename' => $doc->original_filename,
+                        'is_verified' => $doc->is_verified,
+                        'verification_status' => $doc->verification_status,
+                        'verified_at' => $doc->verified_at?->format('M j, Y g:i A'),
+                        'verification_notes' => $doc->verification_notes,
+                        'formatted_file_size' => $doc->formatted_file_size,
+                    ];
+                }),
+                'messages' => $serviceRequest->messages->map(function ($message) {
+                    return [
+                        'id' => $message->id,
+                        'sender_type' => $message->sender_type,
+                        'sender_name' => $message->sender_name,
+                        'message' => $message->message,
+                        'message_type' => $message->message_type,
+                        'message_type_display' => $message->message_type_display,
+                        'is_visible_to_customer' => $message->is_visible_to_customer,
+                        'created_at' => $message->created_at->format('M j, Y g:i A'),
+                        'has_attachments' => $message->hasAttachments(),
+                        'attachment_count' => $message->attachment_count,
+                    ];
+                }),
+                'payments' => $serviceRequest->payments->map(function ($payment) {
+                    return [
+                        'id' => $payment->id,
+                        'payment_type' => $payment->payment_type_display,
+                        'amount' => $payment->amount,
+                        'formatted_amount' => $payment->formatted_amount,
+                        'payment_method' => $payment->payment_method_display,
+                        'status' => $payment->status_display,
+                        'paid_at' => $payment->paid_at?->format('M j, Y g:i A'),
+                    ];
+                }),
+                'timeline' => $serviceRequest->statusHistory->map(function ($history) {
+                    return [
+                        'status' => $history->to_status,
+                        'status_display' => $history->to_status_display,
+                        'timestamp' => $history->created_at->format('M j, Y g:i A'),
+                        'changed_by' => $history->changed_by_name,
+                        'reason' => $history->reason,
+                        'notes' => $history->notes,
+                        'created_ago' => $history->created_ago,
+                    ];
+                }),
+                'created_at' => $serviceRequest->created_at->format('M j, Y g:i A'),
+                'submitted_at' => $serviceRequest->submitted_at?->format('M j, Y g:i A'),
+                'is_overdue' => $serviceRequest->isOverdue(),
+                'progress_percentage' => $serviceRequest->progress_percentage,
+            ];
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'request' => $requestData,
+                ],
+            ]);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to fetch request details.',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+            ], 500);
+        }
+    }
+
+    /**
+     * Update a specific request (Admin endpoint).
+     */
+    public function updateRequest(Request $request, int $requestId): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'status' => 'sometimes|in:submitted,under_review,documents_required,in_progress,completed,cancelled',
+            'priority' => 'sometimes|in:low,normal,high,urgent',
+            'assigned_staff_id' => 'sometimes|exists:users,id',
+            'dotm_office_location' => 'sometimes|string|max:200',
+            'dotm_application_number' => 'sometimes|string|max:100',
+            'dotm_tracking_number' => 'sometimes|string|max:100',
+            'final_cost' => 'sometimes|numeric|min:0',
+            'admin_notes' => 'sometimes|string|max:1000',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Validation failed.',
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        try {
+            DB::beginTransaction();
+
+            $serviceRequest = DotmServiceRequest::findOrFail($requestId);
+            $oldStatus = $serviceRequest->status;
+
+            // Update request with provided data
+            $updateData = array_filter($request->only([
+                'priority', 'assigned_staff_id', 'dotm_office_location', 
+                'dotm_application_number', 'dotm_tracking_number', 'final_cost', 'admin_notes'
+            ]));
+
+            if ($request->has('status')) {
+                $updateData['status'] = $request->status;
+                
+                if ($request->status === 'completed' && !$serviceRequest->actual_completion_date) {
+                    $updateData['actual_completion_date'] = now();
+                }
+            }
+
+            $serviceRequest->update($updateData);
+
+            // Create status history if status changed
+            if ($request->has('status') && $request->status !== $oldStatus) {
+                DotmRequestStatusHistory::create([
+                    'request_id' => $serviceRequest->id,
+                    'from_status' => $oldStatus,
+                    'to_status' => $request->status,
+                    'changed_by' => auth()->id(),
+                    'reason' => 'Status updated by admin',
+                    'notes' => $request->admin_notes,
+                ]);
+            }
+
+            DB::commit();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Request updated successfully.',
+                'data' => [
+                    'id' => $serviceRequest->id,
+                    'request_number' => $serviceRequest->request_number,
+                    'status' => $serviceRequest->status,
+                    'status_display' => $serviceRequest->status_display,
+                ],
+            ]);
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to update request.',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+            ], 500);
+        }
+    }
+
+    /**
+     * Get requests assigned to the current staff member.
+     */
+    public function getStaffAssignedRequests(): JsonResponse
+    {
+        try {
+            $user = auth()->user();
+            
+            // Check if user has staff role or admin abilities
+            $userAbilities = $user->allRoleAbilities() ?? [];
+            $isStaffOrAdmin = in_array('dotm:manage', $userAbilities) || 
+                             in_array('*', $userAbilities) ||
+                             in_array('staff', $user->roles->pluck('role')->toArray());
+            
+            if (!$isStaffOrAdmin) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'You do not have permission to view assigned requests.',
+                ], 403);
+            }
+
+            $query = DotmServiceRequest::with([
+                'service:id,name,description',
+                'user:id,name,email,phone',
+                'assignedStaff:id,name,email',
+                'messages' => function ($query) {
+                    $query->where('is_read', false)->where('sender_type', '!=', 'staff');
+                }
+            ])
+            ->where('assigned_staff_id', $user->id)
+            ->orderBy('created_at', 'desc');
+
+            $requests = $query->get()->map(function ($request) {
+                return [
+                    'id' => $request->id,
+                    'request_number' => $request->request_number,
+                    'service' => [
+                        'name' => $request->service->name,
+                        'description' => $request->service->description,
+                    ],
+                    'customer_info' => [
+                        'name' => $request->user->name,
+                        'email' => $request->user->email,
+                        'phone' => $request->user->phone,
+                    ],
+                    'status' => $request->status,
+                    'status_display' => $request->status_display,
+                    'priority' => $request->priority,
+                    'priority_display' => $request->priority_display,
+                    'submitted_at' => $request->created_at->format('Y-m-d H:i:s'),
+                    'estimated_completion_date' => $request->estimated_completion_date?->format('Y-m-d'),
+                    'progress_percentage' => $request->progress_percentage,
+                    'unread_messages' => $request->messages->count(),
+                    'pending_documents' => $request->documents()->where('is_verified', false)->count(),
+                ];
+            });
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'requests' => $requests,
+                    'total' => $requests->count(),
+                ],
+            ]);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to fetch assigned requests.',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+            ], 500);
+        }
+    }
+
+    /**
+     * Get users available for staff assignment.
+     */
+    public function getUsersForStaffAssignment(): JsonResponse
+    {
+        try {
+            $users = User::with('roles')
+                ->select(['id', 'name', 'email'])
+                ->get()
+                ->map(function ($user) {
+                    return [
+                        'id' => $user->id,
+                        'name' => $user->name,
+                        'email' => $user->email,
+                        'roles' => $user->roles->pluck('role')->toArray(),
+                        'is_staff' => $user->roles->pluck('role')->contains('staff'),
+                    ];
+                });
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'users' => $users,
+                    'total' => $users->count(),
+                ],
+            ]);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to fetch users for staff assignment.',
                 'error' => config('app.debug') ? $e->getMessage() : null,
             ], 500);
         }

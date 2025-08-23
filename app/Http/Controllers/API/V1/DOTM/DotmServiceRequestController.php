@@ -26,7 +26,24 @@ class DotmServiceRequestController extends Controller
             'customer_email' => 'required|email|max:100',
             'customer_address' => 'required|string|max:500',
             'customer_citizenship' => 'required|string|max:20',
-            'service_data' => 'required|array',
+            'service_data' => 'nullable|array',
+            
+            // New structured fields
+            'service_category' => 'required|string|max:100',
+            'other_service_category' => 'nullable|string|max:200',
+            'vehicle_type' => 'nullable|in:private,commercial,government,rental',
+            'vehicle_brand_model' => 'nullable|string|max:200',
+            'vehicle_manufacture_year' => 'nullable|integer|min:1900|max:' . (date('Y') + 1),
+            'vehicle_fuel_type' => 'nullable|in:petrol,diesel,ev,hybrid',
+            'vehicle_registration_number' => 'nullable|string|max:50',
+            'customer_alt_phone' => 'nullable|string|max:20',
+            'province_municipality' => 'nullable|string|max:200',
+            'needs_document_pickup_dropoff' => 'boolean',
+            'wants_appointment_assistance' => 'boolean',
+            'wants_sms_phone_updates' => 'boolean',
+            'info_confirmed' => 'required|boolean|accepted',
+            'terms_agreed' => 'required|boolean|accepted',
+            
             'additional_requirements' => 'nullable|string|max:1000',
             'customer_notes' => 'nullable|string|max:1000',
             'documents.*' => 'file|max:10240|mimes:pdf,jpg,jpeg,png,doc,docx',
@@ -60,7 +77,24 @@ class DotmServiceRequestController extends Controller
                 'customer_email' => $request->customer_email,
                 'customer_address' => $request->customer_address,
                 'customer_citizenship' => $request->customer_citizenship,
-                'service_data' => $request->service_data,
+                'service_data' => $request->service_data ?: [],
+                
+                // New structured fields
+                'service_category' => $request->service_category,
+                'other_service_category' => $request->other_service_category,
+                'vehicle_type' => $request->vehicle_type,
+                'vehicle_brand_model' => $request->vehicle_brand_model,
+                'vehicle_manufacture_year' => $request->vehicle_manufacture_year,
+                'vehicle_fuel_type' => $request->vehicle_fuel_type,
+                'vehicle_registration_number' => $request->vehicle_registration_number,
+                'customer_alt_phone' => $request->customer_alt_phone,
+                'province_municipality' => $request->province_municipality,
+                'needs_document_pickup_dropoff' => $request->boolean('needs_document_pickup_dropoff'),
+                'wants_appointment_assistance' => $request->boolean('wants_appointment_assistance'),
+                'wants_sms_phone_updates' => $request->boolean('wants_sms_phone_updates'),
+                'info_confirmed' => $request->boolean('info_confirmed'),
+                'terms_agreed' => $request->boolean('terms_agreed'),
+                
                 'additional_requirements' => $request->additional_requirements,
                 'customer_notes' => $request->customer_notes,
                 'estimated_cost' => $service->total_estimated_cost,
@@ -120,7 +154,13 @@ class DotmServiceRequestController extends Controller
             $page = max(1, (int)$request->get('page', 1));
             $limit = min((int)$request->get('limit', 20), 50);
 
-            $query = DotmServiceRequest::where('user_id', auth()->id())
+            $query = DotmServiceRequest::where(function ($q) {
+                    // Regular users: only their own requests
+                    if (!in_array('view', auth()->user()->allRoleAbilities() ?? []) && !in_array('*', auth()->user()->allRoleAbilities() ?? [])) {
+                        $q->where('user_id', auth()->id());
+                    }
+                    // Admin users: can access all requests
+                })
                 ->with(['service:id,name,category_id', 'service.category:id,name'])
                 ->when($status, function ($q) use ($status) {
                     $q->byStatus($status);
@@ -131,25 +171,25 @@ class DotmServiceRequestController extends Controller
                            ->skip(($page - 1) * $limit)
                            ->limit($limit)
                            ->get()
-                           ->map(function ($request) {
+                           ->map(function ($serviceRequest) {
                                return [
-                                   'id' => $request->id,
-                                   'request_number' => $request->request_number,
+                                   'id' => $serviceRequest->id,
+                                   'request_number' => $serviceRequest->request_number,
                                    'service' => [
-                                       'id' => $request->service->id,
-                                       'name' => $request->service->name,
-                                       'category' => $request->service->category->name,
+                                       'id' => $serviceRequest->service->id,
+                                       'name' => $serviceRequest->service->name,
+                                       'category' => $serviceRequest->service->category->name,
                                    ],
-                                   'status' => $request->status,
-                                   'status_display' => $request->status_display,
-                                   'priority' => $request->priority,
-                                   'priority_display' => $request->priority_display,
-                                   'estimated_completion_date' => $request->estimated_completion_date?->format('M j, Y'),
-                                   'estimated_cost' => $request->estimated_cost,
-                                   'payment_status' => $request->payment_status,
-                                   'created_at' => $request->created_at->format('M j, Y g:i A'),
-                                   'progress_percentage' => $request->progress_percentage,
-                                   'is_overdue' => $request->isOverdue(),
+                                   'status' => $serviceRequest->status,
+                                   'status_display' => $serviceRequest->status_display,
+                                   'priority' => $serviceRequest->priority,
+                                   'priority_display' => $serviceRequest->priority_display,
+                                   'estimated_completion_date' => $serviceRequest->estimated_completion_date?->format('M j, Y'),
+                                   'estimated_cost' => $serviceRequest->estimated_cost,
+                                   'payment_status' => $serviceRequest->payment_status,
+                                   'created_at' => $serviceRequest->created_at->format('M j, Y g:i A'),
+                                   'progress_percentage' => $serviceRequest->progress_percentage,
+                                   'is_overdue' => $serviceRequest->isOverdue(),
                                ];
                            });
 
@@ -185,14 +225,23 @@ class DotmServiceRequestController extends Controller
     public function getRequestDetails(string $requestNumber): JsonResponse
     {
         try {
-            $request = DotmServiceRequest::where('request_number', $requestNumber)
-                ->where('user_id', auth()->id())
+            $serviceRequest = DotmServiceRequest::where('request_number', $requestNumber)
+                ->where(function ($query) {
+                    // Regular users: only their own requests
+                    if (!in_array('view', auth()->user()->allRoleAbilities() ?? []) && !in_array('*', auth()->user()->allRoleAbilities() ?? [])) {
+                        $query->where('user_id', auth()->id());
+                    }
+                    // Admin users: can access all requests
+                })
                 ->with([
                     'service:id,name,description',
                     'documents:id,request_id,document_type,original_filename,is_verified,verified_at,verification_notes',
                     'messages' => function ($query) {
-                        $query->visibleToCustomer()
-                              ->with('sender:id,name')
+                        // Admin users can see all messages, regular users only customer-visible ones
+                        if (!in_array('view', auth()->user()->allRoleAbilities() ?? []) && !in_array('*', auth()->user()->allRoleAbilities() ?? [])) {
+                            $query->visibleToCustomer();
+                        }
+                        $query->with('sender:id,name')
                               ->orderBy('created_at', 'asc');
                     },
                     'statusHistory' => function ($query) {
@@ -204,7 +253,7 @@ class DotmServiceRequestController extends Controller
                 ])
                 ->first();
 
-            if (!$request) {
+            if (!$serviceRequest) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Request not found.',
@@ -212,44 +261,44 @@ class DotmServiceRequestController extends Controller
             }
 
             $requestData = [
-                'id' => $request->id,
-                'request_number' => $request->request_number,
-                'status' => $request->status,
-                'status_display' => $request->status_display,
-                'priority' => $request->priority,
-                'priority_display' => $request->priority_display,
+                'id' => $serviceRequest->id,
+                'request_number' => $serviceRequest->request_number,
+                'status' => $serviceRequest->status,
+                'status_display' => $serviceRequest->status_display,
+                'priority' => $serviceRequest->priority,
+                'priority_display' => $serviceRequest->priority_display,
                 'service' => [
-                    'id' => $request->service->id,
-                    'name' => $request->service->name,
-                    'description' => $request->service->description,
+                    'id' => $serviceRequest->service->id,
+                    'name' => $serviceRequest->service->name,
+                    'description' => $serviceRequest->service->description,
                 ],
                 'customer_info' => [
-                    'name' => $request->customer_name,
-                    'phone' => $request->customer_phone,
-                    'email' => $request->customer_email,
-                    'address' => $request->customer_address,
+                    'name' => $serviceRequest->customer_name,
+                    'phone' => $serviceRequest->customer_phone,
+                    'email' => $serviceRequest->customer_email,
+                    'address' => $serviceRequest->customer_address,
                 ],
                 'processing_info' => [
-                    'assigned_staff' => $request->assignedStaff ? [
-                        'name' => $request->assignedStaff->name,
-                        'email' => $request->assignedStaff->email,
+                    'assigned_staff' => $serviceRequest->assignedStaff ? [
+                        'name' => $serviceRequest->assignedStaff->name,
+                        'email' => $serviceRequest->assignedStaff->email,
                     ] : null,
-                    'estimated_completion_date' => $request->estimated_completion_date?->format('M j, Y'),
-                    'actual_completion_date' => $request->actual_completion_date?->format('M j, Y'),
-                    'dotm_office_location' => $request->dotm_office_location,
-                    'dotm_application_number' => $request->dotm_application_number,
-                    'dotm_tracking_number' => $request->dotm_tracking_number,
+                    'estimated_completion_date' => $serviceRequest->estimated_completion_date?->format('M j, Y'),
+                    'actual_completion_date' => $serviceRequest->actual_completion_date?->format('M j, Y'),
+                    'dotm_office_location' => $serviceRequest->dotm_office_location,
+                    'dotm_application_number' => $serviceRequest->dotm_application_number,
+                    'dotm_tracking_number' => $serviceRequest->dotm_tracking_number,
                 ],
                 'financial_info' => [
-                    'estimated_cost' => $request->estimated_cost,
-                    'final_cost' => $request->final_cost,
-                    'payment_status' => $request->payment_status,
-                    'payment_method' => $request->payment_method,
+                    'estimated_cost' => $serviceRequest->estimated_cost,
+                    'final_cost' => $serviceRequest->final_cost,
+                    'payment_status' => $serviceRequest->payment_status,
+                    'payment_method' => $serviceRequest->payment_method,
                 ],
-                'service_data' => $request->service_data,
-                'additional_requirements' => $request->additional_requirements,
-                'customer_notes' => $request->customer_notes,
-                'documents' => $request->documents->map(function ($doc) {
+                'service_data' => $serviceRequest->service_data,
+                'additional_requirements' => $serviceRequest->additional_requirements,
+                'customer_notes' => $serviceRequest->customer_notes,
+                'documents' => $serviceRequest->documents->map(function ($doc) {
                     return [
                         'id' => $doc->id,
                         'document_type' => $doc->document_type,
@@ -262,7 +311,7 @@ class DotmServiceRequestController extends Controller
                         'formatted_file_size' => $doc->formatted_file_size,
                     ];
                 }),
-                'messages' => $request->messages->map(function ($message) {
+                'messages' => $serviceRequest->messages->map(function ($message) {
                     return [
                         'id' => $message->id,
                         'sender_type' => $message->sender_type,
@@ -275,7 +324,7 @@ class DotmServiceRequestController extends Controller
                         'attachment_count' => $message->attachment_count,
                     ];
                 }),
-                'payments' => $request->payments->map(function ($payment) {
+                'payments' => $serviceRequest->payments->map(function ($payment) {
                     return [
                         'id' => $payment->id,
                         'payment_type' => $payment->payment_type_display,
@@ -286,18 +335,18 @@ class DotmServiceRequestController extends Controller
                         'paid_at' => $payment->paid_at?->format('M j, Y g:i A'),
                     ];
                 }),
-                'created_at' => $request->created_at->format('M j, Y g:i A'),
-                'submitted_at' => $request->submitted_at?->format('M j, Y g:i A'),
-                'is_overdue' => $request->isOverdue(),
+                'created_at' => $serviceRequest->created_at->format('M j, Y g:i A'),
+                'submitted_at' => $serviceRequest->submitted_at?->format('M j, Y g:i A'),
+                'is_overdue' => $serviceRequest->isOverdue(),
             ];
 
             return response()->json([
                 'success' => true,
                 'data' => [
                     'request' => $requestData,
-                    'progress_percentage' => $request->progress_percentage,
-                    'next_steps' => $this->getNextSteps($request),
-                    'timeline' => $this->getRequestTimeline($request),
+                    'progress_percentage' => $serviceRequest->progress_percentage,
+                    'next_steps' => $this->getNextSteps($serviceRequest),
+                    'timeline' => $this->getRequestTimeline($serviceRequest),
                 ],
             ]);
 
@@ -329,7 +378,7 @@ class DotmServiceRequestController extends Controller
             $filePath = $file->storeAs(
                 'dotm/documents/' . $serviceRequest->id,
                 $storedFilename,
-                'private'
+                'local'
             );
 
             // Determine document type from filename or use default

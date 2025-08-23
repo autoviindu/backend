@@ -20,12 +20,15 @@ class UserController extends Controller
     }
     public function index(Request $request)
     {
-        // Cache key based on request parameters
-        $cacheKey = 'users_index_' . md5(serialize($request->only([
-            'search', 'role', 'status', 'date', 'per_page', 'page'
-        ])));
-        
-        return Cache::remember($cacheKey, 600, function () use ($request) {
+        try {
+            \Log::info('UserController index called with params:', $request->all());
+            
+            // Cache key based on request parameters
+            $cacheKey = 'users_index_' . md5(serialize($request->only([
+                'search', 'role', 'status', 'date', 'per_page', 'page'
+            ])));
+            
+            return Cache::remember($cacheKey, 60, function () use ($request) { // Reduced cache time for debugging
             // Optimized query with selective fields
             $query = User::select(['id', 'name', 'email', 'username', 'active', 'created_at', 'updated_at']);
 
@@ -77,6 +80,19 @@ class UserController extends Controller
 
             return response()->json($users);
         });
+        
+        } catch (\Exception $e) {
+            \Log::error('UserController index error:', [
+                'message' => $e->getMessage(),
+                'trace' => $e->getTraceAsString()
+            ]);
+            
+            return response()->json([
+                'success' => false,
+                'message' => 'Error loading users',
+                'error' => config('app.debug') ? $e->getMessage() : 'Internal server error'
+            ], 500);
+        }
     }
 
 
@@ -97,8 +113,7 @@ class UserController extends Controller
             'name' => [
                 'sometimes',
                 'string',
-                'max:2
-        55'
+                'max:255'
             ],
             'email' => [
                 'sometimes',

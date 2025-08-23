@@ -8,31 +8,20 @@ use App\Models\Role;
 class RoleSeeder extends Seeder
 {
     public function run(): void
-    {
-        $roles = [
-            [
-                'role' => 'superadmin',
-                'abilities' => ['*'],            // full access
-            ],
-            [
-                'role' => 'admin',
-                'abilities' => ['create', 'update', 'delete', 'view'],
-            ],
-            [
-                'role' => 'moderator',
-                'abilities' => ['create', 'view'],
-            ],
-            [
-                'role' => 'basic',
-                'abilities' => [], // <--- NO 'view' ability for basic users!
-            ],
-        ];
+   {
+       // Only create staff role in seeder since others are created in migration
+       $roles = [
+           [
+               'role' => 'staff',
+               'abilities' => ['view', 'dotm:manage'],  // staff can view and manage assigned DOTM requests
+           ],
+       ];
 
-        foreach ($roles as $data) {
-            Role::updateOrCreate(
-                ['role' => $data['role']],
-                ['abilities' => $data['abilities']]
-            );
-        }
-    }
+       foreach ($roles as $data) {
+           Role::updateOrCreate(
+               ['role' => $data['role']],
+               ['abilities' => $data['abilities']]
+           );
+       }
+   }
 }

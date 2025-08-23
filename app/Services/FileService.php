@@ -10,7 +10,7 @@ use Intervention\Image\Laravel\Facades\Image;
 
 class FileService
 {
-    protected array $allowedImageTypes = ['jpeg', 'jpg', 'png', 'gif', 'webp'];
+    protected array $allowedImageTypes = ['jpeg', 'jpg', 'png', 'gif', 'webp', 'svg'];
     protected array $allowedDocumentTypes = ['pdf', 'doc', 'docx', 'xls', 'xlsx'];
     protected int $maxImageSize = 5120; // 5MB in KB
     protected int $maxDocumentSize = 10240; // 10MB in KB
@@ -46,8 +46,8 @@ class FileService
                 $result['sizes'] = $this->generateImageSizes($originalPath, $sizes, $directory);
             }
 
-            // Optimize image if requested
-            if ($optimize) {
+            // Optimize image if requested (skip for SVG)
+            if ($optimize && !in_array(strtolower($file->getClientOriginalExtension()), ['svg'])) {
                 $this->optimizeImage($originalPath);
             }
 
@@ -77,22 +77,37 @@ class FileService
         array $imageSizes = [],
         bool $optimize = true
     ): string {
+        Log::info('FileService uploadFile called', [
+            'original_name' => $file->getClientOriginalName(),
+            'extension' => strtolower($file->getClientOriginalExtension()),
+            'mime_type' => $file->getMimeType(),
+            'size' => $file->getSize(),
+            'allowed_image_types' => $this->allowedImageTypes,
+            'allowed_document_types' => $this->allowedDocumentTypes,
+        ]);
+        
         $extension = strtolower($file->getClientOriginalExtension());
         
         // Check if it's an image
         if (in_array($extension, $this->allowedImageTypes)) {
+            Log::info('Processing as image file', ['extension' => $extension]);
             $result = $this->uploadImage($file, $directory, $imageSizes, $optimize);
             return $result['original'];
         }
         
         // Check if it's a document
         if (in_array($extension, $this->allowedDocumentTypes)) {
+            Log::info('Processing as document file', ['extension' => $extension]);
             $result = $this->uploadDocument($file, $directory);
             return $result['path'];
         }
         
         // If neither image nor document, throw exception
         $allowedTypes = array_merge($this->allowedImageTypes, $this->allowedDocumentTypes);
+        Log::error('Invalid file type', [
+            'extension' => $extension,
+            'allowed_types' => $allowedTypes,
+        ]);
         throw new \InvalidArgumentException('Invalid file type. Allowed: ' . implode(', ', $allowedTypes));
     }
 
@@ -209,24 +224,52 @@ class FileService
      */
     protected function validateImageFile(UploadedFile $file): void
     {
+        Log::info('Validating image file', [
+            'original_name' => $file->getClientOriginalName(),
+            'extension' => strtolower($file->getClientOriginalExtension()),
+            'mime_type' => $file->getMimeType(),
+            'size' => $file->getSize(),
+            'is_valid' => $file->isValid(),
+        ]);
+        
         if (!$file->isValid()) {
+            Log::error('Invalid file upload', ['file' => $file->getClientOriginalName()]);
             throw new \InvalidArgumentException('Invalid file upload');
         }
 
         $extension = strtolower($file->getClientOriginalExtension());
+        Log::info('Checking extension', ['extension' => $extension, 'allowed_types' => $this->allowedImageTypes]);
+        
         if (!in_array($extension, $this->allowedImageTypes)) {
+            Log::error('Invalid image type', ['extension' => $extension, 'allowed' => $this->allowedImageTypes]);
             throw new \InvalidArgumentException('Invalid image type. Allowed: ' . implode(', ', $this->allowedImageTypes));
         }
 
         $sizeInKB = $file->getSize() / 1024;
+        Log::info('Checking file size', ['size_kb' => $sizeInKB, 'max_size_kb' => $this->maxImageSize]);
+        
         if ($sizeInKB > $this->maxImageSize) {
+            Log::error('Image size too large', ['size_kb' => $sizeInKB, 'max_size_kb' => $this->maxImageSize]);
             throw new \InvalidArgumentException("Image size too large. Maximum: {$this->maxImageSize}KB");
         }
 
-        // Validate actual image content
-        $imageInfo = getimagesize($file->getPathname());
-        if (!$imageInfo) {
-            throw new \InvalidArgumentException('File is not a valid image');
+        // Validate actual image content (skip for SVG as getimagesize doesn't support it)
+        if ($extension !== 'svg') {
+            Log::info('Validating actual image content', ['file_path' => $file->getPathname()]);
+            $imageInfo = getimagesize($file->getPathname());
+            Log::info('Image info result', ['image_info' => $imageInfo]);
+            
+            if (!$imageInfo) {
+                Log::error('File is not a valid image', ['file_path' => $file->getPathname()]);
+                throw new \InvalidArgumentException('File is not a valid image');
+            }
+        } else {
+            // Basic SVG validation
+            $content = file_get_contents($file->getPathname());
+            if (strpos($content, '<svg') === false) {
+                Log::error('File is not a valid SVG', ['file_path' => $file->getPathname()]);
+                throw new \InvalidArgumentException('File is not a valid SVG');
+            }
         }
     }
 

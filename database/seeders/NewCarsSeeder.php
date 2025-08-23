@@ -150,29 +150,8 @@ class NewCarsSeeder extends Seeder
 
     private function seedWarranties(NewCars $car, string $carType): void
     {
-        if ($carType == 'ICE') {
-            IceWarrantyAndAssistance::create([
-                'car_id' => $car->id,
-                'standard_vehicle_warranty' => '3 years / 100,000 km',
-                'roadside_assistance' => rand(0, 1) ? 1 : 0,
-            ]);
-        } elseif ($carType == 'Electric') {
-            ElectricWarrantyService::create([
-                'car_id' => $car->id,
-                'standard_warranty' => '3 years / 100,000 km',
-                'battery_warranty' => '8 years / 160,000 km',
-                'roadside_assistance_available' => rand(0, 1),
-                'roadside_assistance_duration' => '3 years',
-                'free_service_count' => rand(2, 5),
-            ]);
-        } elseif ($carType == 'Hybrid') {
-            HybridWarrantyService::create([
-                'car_id' => $car->id,
-                'vehicle_warranty' => '3 years / 100,000 km',
-                'battery_warranty' => '8 years / 160,000 km',
-                'charging_system_warranty' => '5 years / 100,000 km',
-            ]);
-        }
+        // Note: Warranties are now associated with variants, not cars directly
+        // This method is kept for backward compatibility but doesn't create warranty records directly
     }
 
     private function seedShowcaseImage(NewCars $car): void

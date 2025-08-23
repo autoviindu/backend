@@ -26,8 +26,14 @@ use App\Http\Controllers\API\V1\DOTM\DotmAdminController;
 use App\Http\Controllers\API\V1\DOTM\DotmMessageController;
 use App\Http\Controllers\API\V1\DOTM\DotmNotificationController;
 use App\Http\Controllers\API\V1\DOTM\DotmPaymentController;
+use App\Http\Controllers\API\V1\SponsoredAdController;
 
 Route::prefix('v1')->group(function () {
+    // Public brand endpoints (must be first to avoid JWT middleware)
+    Route::get('/admin/brands', [BrandController::class, 'index']);
+    Route::get('/admin/brands/with-car-counts', [BrandController::class, 'withCarCounts']);
+    Route::get('/admin/brands/{brand}', [BrandController::class, 'show']);
+    
     // --- User Profile (uses JWT) ---
     Route::middleware(['jwt.auth'])->get('/user', [AuthController::class, 'me'])->name('user.profile');
 
@@ -145,12 +151,9 @@ Route::prefix('v1')->group(function () {
             Route::post('/{id}/inspection', [AdminUsedCarController::class, 'addInspection']);
         });
 
-        // Brand admin routes
+        // Brand admin routes (protected)
         Route::prefix('admin/brands')->group(function () {
-            Route::get('/', [BrandController::class, 'index']);
             Route::post('/', [BrandController::class, 'store']);
-            Route::get('/with-car-counts', [BrandController::class, 'withCarCounts']);
-            Route::get('/{brand}', [BrandController::class, 'show']);
             Route::put('/{brand}', [BrandController::class, 'update']);
             Route::delete('/{brand}', [BrandController::class, 'destroy']);
             Route::put('/{brand}/toggle-status', [BrandController::class, 'toggleStatus']);
@@ -177,7 +180,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/unread-count', [UserProfileController::class, 'getUnreadNotificationCount']);
         });
 
-
+        
         Route::middleware(['admin.super'])->group(function () {
             Route::put('/test-drive-requests/{id}/status', [UserTestDriveRequest::class, 'updateStatus']);
 
@@ -190,10 +193,6 @@ Route::prefix('v1')->group(function () {
             // Body type management routes
             Route::post('/admin/body-types', [AdminCarController::class, 'storeBodyType']);
 
-            // Brand management routes
-            Route::post('/admin/brands', [AdminCarController::class, 'storeBrand']);
-            Route::put('/admin/brands/{id}', [AdminCarController::class, 'updateBrand']);
-            Route::delete('/admin/brands/{id}', [AdminCarController::class, 'deleteBrand']);
         });
 
         Route::middleware(['admin.super'])->group(function () {
@@ -201,6 +200,15 @@ Route::prefix('v1')->group(function () {
             Route::post('/2fa/generate/{userId}', [UserController::class, 'generateNew']);
             Route::put('/2fa/update/{userId}', [UserController::class, 'updateStatus']);
         });
+    });
+
+    // Test JWT route
+    Route::middleware(['jwt.auth'])->get('/test-jwt', function() {
+        return response()->json([
+            'message' => 'JWT working',
+            'user' => auth('api')->user(),
+            'user_id' => auth('api')->id()
+        ]);
     });
 
     // --- Auth ---
@@ -251,7 +259,6 @@ Route::prefix('v1')->group(function () {
     Route::get('/used-cars/filtered', [FilterController::class, 'getFilteredUsedCars']);
     
     // Filter options endpoints needed by frontend (public access for filtering)
-    Route::get('/admin/brands', [AdminCarController::class, 'getBrands']);
     Route::get('/admin/body-types', [AdminCarController::class, 'getBodyTypes']);
     Route::get('/admin/models', [AdminCarController::class, 'getModels']);
     Route::get('/admin/fuel-types', [AdminCarController::class, 'getFuelTypes']);
@@ -278,6 +285,13 @@ Route::prefix('v1')->group(function () {
         Route::get('/{slug}', [UsedCarController::class, 'show']);
         Route::get('/{slug}/similar', [UsedCarController::class, 'similar']);
         Route::post('/{slug}/inquire', [UsedCarController::class, 'inquire']);
+    });
+
+    // Sponsored Ads public API endpoints (no authentication required)
+    Route::prefix('ads')->group(function () {
+        Route::get('/zone/{zoneSlug}', [SponsoredAdController::class, 'getAdsForZone']);
+        Route::post('/track/impression', [SponsoredAdController::class, 'recordImpression']);
+        Route::post('/track/click', [SponsoredAdController::class, 'recordClick']);
     });
 
     // DOTM Services API endpoints
@@ -307,9 +321,13 @@ Route::prefix('v1')->group(function () {
             Route::get('/requests/{requestId}/documents', [DotmDocumentController::class, 'getDocumentStatus']);
             
             // Messaging system
-            Route::get('/requests/{requestId}/messages', [DotmMessageController::class, 'getMessages']);
-            Route::post('/requests/{requestId}/messages', [DotmMessageController::class, 'sendMessage']);
+            Route::get('/requests/{requestNumber}/messages', [DotmMessageController::class, 'getMessages']);
+            Route::post('/requests/{requestNumber}/messages', [DotmMessageController::class, 'sendMessage']);
             Route::get('/messages/{messageId}/attachments/{attachmentIndex}', [DotmMessageController::class, 'downloadAttachment']);
+            
+            // Document upload by request number
+            Route::get('/requests/{requestNumber}/documents', [DotmDocumentController::class, 'getDocumentsByRequestNumber']);
+            Route::post('/requests/{requestNumber}/documents', [DotmDocumentController::class, 'uploadDocumentsByRequestNumber']);
             
             // Notifications
             Route::get('/notifications', [DotmNotificationController::class, 'getUserNotifications']);
@@ -326,26 +344,34 @@ Route::prefix('v1')->group(function () {
             Route::post('/delivery/delivery-request', [DotmPaymentController::class, 'requestDocumentDelivery']);
         });
 
-        // Admin endpoints
-        Route::middleware(['jwt.auth', 'ability:view'])->group(function () {
+        // DOTM endpoints - for users with DOTM access (admin/superadmin OR moderator+staff OR staff)
+        Route::middleware(['jwt.auth', 'dotm.access'])->group(function () {
             Route::prefix('admin')->group(function () {
-                // Admin dashboard
+                // General DOTM endpoints - accessible to all DOTM users
                 Route::get('/dashboard', [DotmAdminController::class, 'dashboard']);
-                
-                // Request management
                 Route::get('/requests', [DotmAdminController::class, 'getAllRequests']);
-                Route::put('/requests/{id}/status', [DotmAdminController::class, 'updateRequestStatus']);
-                Route::put('/requests/{id}/assign', [DotmAdminController::class, 'assignRequest']);
-                
-                // Document verification
+                Route::get('/requests/{id}', [DotmAdminController::class, 'getRequestDetails']);
+                Route::get('/requests/{id}/messages', [DotmMessageController::class, 'getMessagesByRequestId']);
+                Route::post('/requests/{id}/messages', [DotmMessageController::class, 'sendMessageByRequestId']);
+                Route::get('/documents', [DotmAdminController::class, 'getDocuments']);
+                Route::get('/documents/users', [DotmAdminController::class, 'getDocumentUsers']);
                 Route::get('/documents/pending', [DotmAdminController::class, 'getPendingDocuments']);
-                Route::put('/documents/{id}/verify', [DotmAdminController::class, 'verifyDocument']);
-                
-                // Staff management
+                Route::get('/conversations', [DotmMessageController::class, 'getConversations']);
                 Route::get('/staff', [DotmAdminController::class, 'getAvailableStaff']);
                 
-                // Message conversations
-                Route::get('/conversations', [DotmMessageController::class, 'getConversations']);
+                // Admin-only endpoints - require admin or superadmin role
+                Route::middleware(['ability:view'])->group(function () {
+                    Route::put('/requests/{id}', [DotmAdminController::class, 'updateRequest']);
+                    Route::put('/requests/{id}/status', [DotmAdminController::class, 'updateRequestStatus']);
+                    Route::put('/requests/{id}/assign', [DotmAdminController::class, 'assignRequest']);
+                    Route::put('/documents/{id}/verify', [DotmAdminController::class, 'verifyDocument']);
+                    Route::get('/staff/users', [DotmAdminController::class, 'getUsersForStaffAssignment']);
+                });
+            });
+
+            // Staff endpoints - for users with staff role or DOTM access to view their assigned requests
+            Route::prefix('staff')->group(function () {
+                Route::get('/requests', [DotmAdminController::class, 'getStaffAssignedRequests']);
             });
         });
     });

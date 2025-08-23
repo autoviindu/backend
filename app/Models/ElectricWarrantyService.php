@@ -10,7 +10,7 @@ class ElectricWarrantyService extends Model
     use HasFactory;
 
     protected $fillable = [
-        'variant_id',
+        'car_id',
         'standard_warranty',
         'battery_warranty',
         'roadside_assistance_available',

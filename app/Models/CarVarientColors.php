@@ -11,6 +11,10 @@ class CarVarientColors extends Model
         'color_code',
     ];
 
+    protected $casts = [
+        'color_code' => 'array',
+    ];
+
     public function CarVarient()
     {
         return $this->belongsTo(CarVarient::class, 'variant_id');

@@ -51,10 +51,10 @@ class FilterController extends Controller
             'safety_feature' => optional($variant->CarSafetyFeature)?->makeHidden(['created_at', 'updated_at']),
             'infotainment' => optional($variant->CarTechnologyInfotainment)?->makeHidden(['created_at', 'updated_at']),
             'adas_feature' => optional($variant->AdasFeature)?->makeHidden(['created_at', 'updated_at']),
-            'colors' => collect($variant->CarColors)->map(function ($color) {
+            'colors' => $variant->CarColors->map(function ($color) {
                 return [
                     'id' => $color->id,
-                    'color_code' => json_decode($color->color_code ?? '[]', true),
+                    'color_code' => $color->color_code,
                     'images' => $color->images->map(function ($img) {
                         return [
                             'image_path' => $img->url ? url('storage/' . $img->url) : null,
@@ -212,6 +212,27 @@ class FilterController extends Controller
             return response()->json(['message' => 'Car not found'], 404);
         }
 
+        
+                // Debug: Log car data to see if colors are loaded
+                \Log::info('Car data with variants', [
+                    'car_id' => $car->id,
+                    'car_model' => $car->model,
+                    'variants_count' => $car->carVarients->count(),
+                    'variants' => $car->carVarients->map(function ($variant) {
+                        return [
+                            'variant_id' => $variant->id,
+                            'colors_count' => $variant->CarColors->count(),
+                            'colors' => $variant->CarColors->map(function ($color) {
+                                return [
+                                    'color_id' => $color->id,
+                                    'color_code' => $color->color_code,
+                                    'images_count' => $color->images->count(),
+                                    'images' => $color->images->pluck('url'),
+                                ];
+                            }),
+                        ];
+                    }),
+                ]);
         $carType = $car->car_type;
         $body_type_id = $car->body_type_id;
 

@@ -33,15 +33,13 @@ class UsedCarController extends Controller
         // Build base query with optimized relationships
         $query = UsedCars::select([
                 'id', 'slug', 'brand_id', 'body_type_id', 'model', 'variant', 
-                'manufacture_year', 'asking_price', 'mileage', 'fuel_type', 
-                'transmission_type', 'registration_province', 'is_featured', 
-                'published_at', 'created_at', 'updated_at', 'seller_id'
+                'manufacture_year', 'asking_price', 'odometer_reading', 'fuel_type', 
+                'transmission_type', 'registration_province', 'created_at', 'updated_at'
             ])
             ->with([
                 'bodyType:id,type',
                 'brandRelation:id,name',
-                'primaryPhoto:id,used_car_id,file_path,sort_order',
-                'seller:id,name,type,phone,email'
+                'primaryPhoto:id,used_car_id,file_path,sort_order'
             ])->published();
 
         // Apply all filters using the filter service
@@ -63,18 +61,13 @@ class UsedCarController extends Controller
                 'manufacture_year' => $car->manufacture_year,
                 'asking_price' => $car->asking_price,
                 'formatted_price' => number_format($car->asking_price),
-                'mileage' => $car->mileage,
+                'mileage' => $car->odometer_reading,
                 'fuel_type' => $car->fuel_type,
                 'transmission_type' => $car->transmission_type,
                 'registration_province' => $car->registration_province,
                 'body_type' => $car->bodyType?->type,
-                'is_featured' => (bool) $car->is_featured,
+                'is_featured' => false, // Column doesn't exist, default to false
                 'primary_image' => $car->primaryPhoto ? asset('storage/' . $car->primaryPhoto->file_path) : null,
-                'seller' => [
-                    'name' => $car->seller?->name,
-                    'type' => $car->seller?->type,
-                ],
-                'published_at' => $car->published_at,
             ];
         });
 
@@ -115,7 +108,7 @@ class UsedCarController extends Controller
                 'brandRelation:id,name,logo_path',
                 'photos' => fn($query) => $query->orderBy('sort_order'),
                 'media' => fn($query) => $query->where('media_type', 'photo')->orderBy('sort_order'),
-                'seller:id,name,type,phone,email,address',
+                // 'seller:id,name,type,phone,email,address', // Disabled due to schema mismatch
                 'latestInspection',
                 'activeWarranty',
                 'features',
@@ -147,24 +140,24 @@ class UsedCarController extends Controller
             'manufacture_year' => $car->manufacture_year,
             'asking_price' => $car->asking_price,
             'formatted_price' => number_format($car->asking_price),
-            'mileage' => $car->mileage,
+            'mileage' => $car->odometer_reading,
             'fuel_type' => $car->fuel_type,
             'transmission_type' => $car->transmission_type,
             'registration_province' => $car->registration_province,
             'body_type' => $car->bodyType?->type,
             'description' => $car->description,
-            'is_featured' => (bool) $car->is_featured,
+            'is_featured' => false, // Column doesn't exist, default to false
             'photos' => $car->photos->map(fn($photo) => [
                 'id' => $photo->id,
                 'url' => asset('storage/' . $photo->file_path),
                 'sort_order' => $photo->sort_order
             ]),
-            'seller' => [
-                'name' => $car->seller?->name,
-                'type' => $car->seller?->type,
-                'phone' => $car->seller?->phone,
-                'email' => $car->seller?->email,
-            ],
+            // 'seller' => [
+            //     'name' => $car->seller?->name,
+            //     'type' => $car->seller?->type,
+            //     'phone' => $car->seller?->phone,
+            //     'email' => $car->seller?->email,
+            // ], // Disabled due to schema mismatch
             'inspection' => $car->latestInspection ? [
                 'date' => $car->latestInspection->inspection_date,
                 'score' => $car->latestInspection->overall_score,
@@ -200,7 +193,7 @@ class UsedCarController extends Controller
         return Cache::remember($cacheKey, 1800, function () use ($car, $limit) {
             return UsedCars::select([
                     'id', 'slug', 'brand_id', 'body_type_id', 'model', 'variant',
-                    'manufacture_year', 'asking_price', 'mileage', 'fuel_type'
+                    'manufacture_year', 'asking_price', 'odometer_reading', 'fuel_type'
                 ])
                 ->with([
                     'bodyType:id,type',

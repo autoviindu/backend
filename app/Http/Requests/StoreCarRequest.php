@@ -11,7 +11,7 @@ class StoreCarRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return auth()->check() && auth()->user()->hasRole(['admin', 'superadmin']);
+        return auth()->check() && (auth()->user()->hasRole('admin') || auth()->user()->hasRole('superadmin'));
     }
 
     /**
@@ -28,10 +28,10 @@ class StoreCarRequest extends FormRequest
             'payment_mode' => 'nullable|string|max:100',
             'descriptions' => 'nullable|string',
             'is_upcoming' => 'boolean',
-            'launch_date' => 'nullable|date|after_or_equal:today',
+            'launch_date' => 'nullable|date',
             'is_featured' => 'boolean',
             'status' => 'required|in:published,draft',
-            'popularity_score' => 'integer|min:0|max:100',
+            'popularity_score' => 'integer|min:0|max:100000',
             'body_type_id' => 'required|exists:body_types,id',
             'engine_type' => 'required|in:ICE,Electric,Hybrid',
             'variants' => 'required|json',
@@ -99,7 +99,7 @@ class StoreCarRequest extends FormRequest
             // Validate variants JSON structure
             if ($this->has('variants')) {
                 try {
-                    $variants = json_decode($this->variants, true);
+                    $variants = json_decode($this->input('variants'), true);
                     if (!is_array($variants) || empty($variants)) {
                         $validator->errors()->add('variants', 'At least one variant is required.');
                         return;
@@ -115,15 +115,43 @@ class StoreCarRequest extends FormRequest
                         if (!isset($variant['price']) || !is_numeric($variant['price']) || $variant['price'] < 0) {
                             $validator->errors()->add("variants.{$index}.price", 'Valid price is required for each variant.');
                         }
+                        
+                        // Validate color images if present
+                        if (isset($variant['color_images']) && is_array($variant['color_images'])) {
+                            foreach ($variant['color_images'] as $colorIndex => $colorImage) {
+                                // Validate color data if provided
+                                if (isset($colorImage['color_code']) && !preg_match('/^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$/', $colorImage['color_code'])) {
+                                    $validator->errors()->add("variants.{$index}.color_images.{$colorIndex}.color_code", 'Color code must be a valid hex color code.');
+                                }
+                            }
+                        }
                     }
                 } catch (\Exception $e) {
                     $validator->errors()->add('variants', 'Invalid variants data format.');
                 }
             }
 
-            // Validate launch date only if car is upcoming
-            if ($this->boolean('is_upcoming') && !$this->has('launch_date')) {
-                $validator->errors()->add('launch_date', 'Launch date is required for upcoming cars.');
+            // Validate launch date based on is_upcoming value
+            if ($this->has('is_upcoming')) {
+                if ($this->boolean('is_upcoming')) {
+                    // For upcoming cars, launch date is required and must be today or in the future
+                    if (!$this->has('launch_date')) {
+                        $validator->errors()->add('launch_date', 'Launch date is required for upcoming cars.');
+                    } elseif ($this->has('launch_date')) {
+                        $launchDate = $this->date('launch_date');
+                        if ($launchDate && $launchDate->isValid() && $launchDate->lt(now()->startOfDay())) {
+                            $validator->errors()->add('launch_date', 'Launch date for upcoming cars must be today or in the future.');
+                        }
+                    }
+                } else {
+                    // For non-upcoming cars, launch date must be in the past or today
+                    if ($this->has('launch_date')) {
+                        $launchDate = $this->date('launch_date');
+                        if ($launchDate && $launchDate->isValid() && $launchDate->gt(now()->endOfDay())) {
+                            $validator->errors()->add('launch_date', 'Launch date for non-upcoming cars must be today or in the past.');
+                        }
+                    }
+                }
             }
         });
     }

@@ -14,24 +14,25 @@ class DotmMessageController extends Controller
     /**
      * Get messages for a specific request.
      */
-    public function getMessages(int $requestId): JsonResponse
+    public function getMessages(string $requestNumber): JsonResponse
     {
         try {
             // Verify user can access this request
-            $request = DotmServiceRequest::where('id', $requestId)
+            $serviceRequest = DotmServiceRequest::where('request_number', $requestNumber)
                 ->where(function ($query) {
-                    $query->where('user_id', auth()->id())
-                          ->orWhere('assigned_staff_id', auth()->id())
-                          ->orWhereHas('user.abilities', function ($q) {
-                              $q->where('name', 'view'); // Admin access
-                          });
+                    // Regular users: only their own requests or assigned requests
+                    if (!in_array('view', auth()->user()->allRoleAbilities() ?? []) && !in_array('*', auth()->user()->allRoleAbilities() ?? [])) {
+                        $query->where('user_id', auth()->id())
+                              ->orWhere('assigned_staff_id', auth()->id());
+                    }
+                    // Admin users: can access all requests
                 })
                 ->firstOrFail();
 
-            $messages = DotmRequestMessage::where('request_id', $requestId)
+            $messages = DotmRequestMessage::where('request_id', $serviceRequest->id)
                 ->where(function ($query) {
                     // Show all messages to staff/admin, only customer-visible to customers
-                    if (auth()->user()->can('view')) {
+                    if (in_array('view', auth()->user()->allRoleAbilities() ?? []) || in_array('*', auth()->user()->allRoleAbilities() ?? [])) {
                         return; // Staff/admin can see all messages
                     }
                     $query->where('is_visible_to_customer', true);
@@ -59,8 +60,8 @@ class DotmMessageController extends Controller
             return response()->json([
                 'success' => true,
                 'data' => [
-                    'request_id' => $requestId,
-                    'request_number' => $request->request_number,
+                    'request_id' => $serviceRequest->id,
+                    'request_number' => $serviceRequest->request_number,
                     'messages' => $messages,
                     'total_messages' => $messages->count(),
                 ],
@@ -78,7 +79,7 @@ class DotmMessageController extends Controller
     /**
      * Send a message for a specific request.
      */
-    public function sendMessage(Request $request, int $requestId): JsonResponse
+    public function sendMessage(Request $request, string $requestNumber): JsonResponse
     {
         $validator = Validator::make($request->all(), [
             'message' => 'required|string|max:2000',
@@ -98,13 +99,14 @@ class DotmMessageController extends Controller
 
         try {
             // Verify user can access this request
-            $serviceRequest = DotmServiceRequest::where('id', $requestId)
+            $serviceRequest = DotmServiceRequest::where('request_number', $requestNumber)
                 ->where(function ($query) {
-                    $query->where('user_id', auth()->id())
-                          ->orWhere('assigned_staff_id', auth()->id())
-                          ->orWhereHas('user.abilities', function ($q) {
-                              $q->where('name', 'view'); // Admin access
-                          });
+                    // Regular users: only their own requests or assigned requests
+                    if (!in_array('view', auth()->user()->allRoleAbilities() ?? []) && !in_array('*', auth()->user()->allRoleAbilities() ?? [])) {
+                        $query->where('user_id', auth()->id())
+                              ->orWhere('assigned_staff_id', auth()->id());
+                    }
+                    // Admin users: can access all requests
                 })
                 ->firstOrFail();
 
@@ -112,7 +114,7 @@ class DotmMessageController extends Controller
             $senderType = 'customer';
             $isVisibleToCustomer = true;
 
-            if (auth()->user()->can('view')) {
+            if (in_array('view', auth()->user()->allRoleAbilities() ?? []) || in_array('*', auth()->user()->allRoleAbilities() ?? [])) {
                 $senderType = 'staff';
                 $isVisibleToCustomer = $request->get('is_visible_to_customer', true);
             } elseif ($serviceRequest->assigned_staff_id === auth()->id()) {
@@ -125,7 +127,7 @@ class DotmMessageController extends Controller
             if ($request->hasFile('attachments')) {
                 foreach ($request->file('attachments') as $file) {
                     $originalName = $file->getClientOriginalName();
-                    $storedPath = $file->store('dotm/messages/' . $requestId, 'private');
+                    $storedPath = $file->store('dotm/messages/' . $serviceRequest->id, 'local');
                     
                     $attachments[] = [
                         'original_name' => $originalName,
@@ -138,7 +140,7 @@ class DotmMessageController extends Controller
 
             // Create message
             $message = DotmRequestMessage::create([
-                'request_id' => $requestId,
+                'request_id' => $serviceRequest->id,
                 'sender_type' => $senderType,
                 'sender_id' => auth()->id(),
                 'message' => $request->message,
@@ -249,6 +251,137 @@ class DotmMessageController extends Controller
     }
 
     /**
+     * Get messages for a specific request by ID (Admin endpoint).
+     */
+    public function getMessagesByRequestId(int $requestId): JsonResponse
+    {
+        try {
+            // Verify request exists and admin can access it
+            $serviceRequest = DotmServiceRequest::findOrFail($requestId);
+
+            $messages = DotmRequestMessage::where('request_id', $serviceRequest->id)
+                ->with('sender:id,name')
+                ->orderBy('created_at', 'asc')
+                ->get()
+                ->map(function ($message) {
+                    return [
+                        'id' => $message->id,
+                        'sender_type' => $message->sender_type,
+                        'sender_name' => $message->sender_name,
+                        'message' => $message->message,
+                        'message_type' => $message->message_type,
+                        'message_type_display' => $message->message_type_display,
+                        'is_visible_to_customer' => $message->is_visible_to_customer,
+                        'attachments' => $message->attachments,
+                        'has_attachments' => $message->hasAttachments(),
+                        'attachment_count' => $message->attachment_count,
+                        'created_at' => $message->created_at->format('M j, Y g:i A'),
+                        'created_ago' => $message->created_at->diffForHumans(),
+                    ];
+                });
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'request_id' => $serviceRequest->id,
+                    'request_number' => $serviceRequest->request_number,
+                    'messages' => $messages,
+                    'total_messages' => $messages->count(),
+                ],
+            ]);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to fetch messages.',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+            ], 500);
+        }
+    }
+
+    /**
+     * Send a message for a specific request by ID (Admin endpoint).
+     */
+    public function sendMessageByRequestId(Request $request, int $requestId): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'message' => 'required|string|max:2000',
+            'message_type' => 'in:note,status_update,document_request,query,response',
+            'is_visible_to_customer' => 'boolean',
+            'attachments' => 'nullable|array|max:5',
+            'attachments.*' => 'file|max:10240|mimes:pdf,jpg,jpeg,png,doc,docx',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Validation failed.',
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        try {
+            // Get service request by ID
+            $serviceRequest = DotmServiceRequest::findOrFail($requestId);
+
+            // Admin can send messages
+            $senderType = 'staff';
+            $isVisibleToCustomer = $request->get('is_visible_to_customer', true);
+
+            // Handle file attachments
+            $attachments = [];
+            if ($request->hasFile('attachments')) {
+                foreach ($request->file('attachments') as $file) {
+                    $originalName = $file->getClientOriginalName();
+                    $storedPath = $file->store('dotm/messages/' . $serviceRequest->id, 'local');
+                    
+                    $attachments[] = [
+                        'original_name' => $originalName,
+                        'stored_path' => $storedPath,
+                        'file_size' => $file->getSize(),
+                        'mime_type' => $file->getMimeType(),
+                    ];
+                }
+            }
+
+            // Create message
+            $message = DotmRequestMessage::create([
+                'request_id' => $serviceRequest->id,
+                'sender_type' => $senderType,
+                'sender_id' => auth()->id(),
+                'message' => $request->message,
+                'message_type' => $request->get('message_type', 'note'),
+                'is_visible_to_customer' => $isVisibleToCustomer,
+                'attachments' => empty($attachments) ? null : $attachments,
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Message sent successfully.',
+                'data' => [
+                    'message_id' => $message->id,
+                    'sender_type' => $message->sender_type,
+                    'sender_name' => $message->sender_name,
+                    'message' => $message->message,
+                    'message_type' => $message->message_type,
+                    'message_type_display' => $message->message_type_display,
+                    'is_visible_to_customer' => $message->is_visible_to_customer,
+                    'has_attachments' => $message->hasAttachments(),
+                    'attachment_count' => $message->attachment_count,
+                    'created_at' => $message->created_at->format('M j, Y g:i A'),
+                ],
+            ], 201);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to send message.',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+            ], 500);
+        }
+    }
+
+    /**
      * Download message attachment.
      */
     public function downloadAttachment(int $messageId, int $attachmentIndex): mixed
@@ -256,11 +389,12 @@ class DotmMessageController extends Controller
         try {
             $message = DotmRequestMessage::whereHas('request', function ($query) {
                 $query->where(function ($q) {
-                    $q->where('user_id', auth()->id())
-                      ->orWhere('assigned_staff_id', auth()->id())
-                      ->orWhereHas('user.abilities', function ($subq) {
-                          $subq->where('name', 'view'); // Admin access
-                      });
+                    // Regular users: only their own requests or assigned requests
+                    if (!in_array('view', auth()->user()->allRoleAbilities() ?? []) && !in_array('*', auth()->user()->allRoleAbilities() ?? [])) {
+                        $q->where('user_id', auth()->id())
+                          ->orWhere('assigned_staff_id', auth()->id());
+                    }
+                    // Admin users: can access all requests (no additional filtering)
                 });
             })->findOrFail($messageId);
 
@@ -275,14 +409,14 @@ class DotmMessageController extends Controller
 
             $attachment = $attachments[$attachmentIndex];
             
-            if (!\Illuminate\Support\Facades\Storage::disk('private')->exists($attachment['stored_path'])) {
+            if (!\Illuminate\Support\Facades\Storage::disk('local')->exists($attachment['stored_path'])) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Attachment file not found.',
                 ], 404);
             }
 
-            return \Illuminate\Support\Facades\Storage::disk('private')->download(
+            return \Illuminate\Support\Facades\Storage::disk('local')->download(
                 $attachment['stored_path'],
                 $attachment['original_name']
             );

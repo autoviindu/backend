@@ -15,7 +15,7 @@ class IceWarrantyAndAssistance extends Model
         'roadside_assistance',
     ];
 
-    public function CarVarient()
+    public function car()
     {
         return $this->belongsTo(NewCars::class, 'car_id');
     }

@@ -3,6 +3,7 @@
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\DB;
 
 return new class extends Migration
 {
@@ -16,8 +17,36 @@ return new class extends Migration
             $table->string('role')->unique();
             $table->json('abilities')->nullable();
             $table->timestamps();
-        });
-    }
+       });
+
+       // Insert default roles
+       DB::table('roles')->insert([
+           [
+               'role' => 'superadmin',
+               'abilities' => json_encode(['*']), // full access
+               'created_at' => now(),
+               'updated_at' => now(),
+           ],
+           [
+               'role' => 'admin',
+               'abilities' => json_encode(['create', 'update', 'delete', 'view']),
+               'created_at' => now(),
+               'updated_at' => now(),
+           ],
+           [
+               'role' => 'moderator',
+               'abilities' => json_encode(['create', 'view']),
+               'created_at' => now(),
+               'updated_at' => now(),
+           ],
+           [
+               'role' => 'basic',
+               'abilities' => json_encode([]), // no abilities for basic users
+               'created_at' => now(),
+               'updated_at' => now(),
+           ],
+       ]);
+   }
 
     /**
      * Reverse the migrations.

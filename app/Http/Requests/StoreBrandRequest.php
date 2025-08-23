@@ -11,7 +11,7 @@ class StoreBrandRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return auth()->check() && auth()->user()->hasRole(['admin', 'superadmin']);
+        return true;
     }
 
     /**
@@ -25,7 +25,9 @@ class StoreBrandRequest extends FormRequest
             'name' => 'required|string|max:100|unique:brands,name,' . $brandId,
             'description' => 'nullable|string|max:1000',
             'country_of_origin' => 'nullable|string|max:100',
-            'logo' => 'nullable|image|mimes:jpeg,png,jpg,gif,svg,webp|max:2048', // 2MB
+            'logo' => 'nullable|file|mimes:jpeg,png,jpg,gif,svg,webp|max:2048',
+            'logo_base64' => 'nullable|string',
+            'logo_filename' => 'nullable|string|max:255',
             'is_active' => 'boolean'
         ];
     }
@@ -44,6 +46,7 @@ class StoreBrandRequest extends FormRequest
             'logo.image' => 'Logo must be an image file.',
             'logo.mimes' => 'Logo must be JPEG, PNG, JPG, GIF, SVG, or WebP.',
             'logo.max' => 'Logo file size cannot exceed 2MB.',
+            'logo_filename.max' => 'Logo filename cannot exceed 255 characters.',
         ];
     }
 
