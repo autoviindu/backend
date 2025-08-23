@@ -1,20 +1,14 @@
 {
   "name": "Laravel Codespace",
-  "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+  "image": "mcr.microsoft.com/devcontainers/php:8.2",
 
   "features": {
-    "ghcr.io/devcontainers/features/php:1": {
-      "version": "8.2"
-    },
     "ghcr.io/devcontainers/features/node:1": {
       "version": "18"
-    },
-    "ghcr.io/devcontainers/features/mariadb:1": {
-      "version": "10.11"
     }
   },
 
-  "postCreateCommand": "composer install && npm install",
+  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y mariadb-server mariadb-client && composer install && npm install",
 
   "forwardPorts": [8000, 3306],
 
@@ -39,6 +33,6 @@
     "DB_PORT": "3306",
     "DB_DATABASE": "laravel",
     "DB_USERNAME": "root",
-    "DB_PASSWORD": "root"
+    "DB_PASSWORD": ""
   }
 }
