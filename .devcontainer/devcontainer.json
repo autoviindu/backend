@@ -1,13 +1,42 @@
 {
   "name": "Laravel Codespace",
   "image": "mcr.microsoft.com/devcontainers/php:8.2",
+
   "features": {
     "ghcr.io/devcontainers/features/node:1": {
       "version": "18"
     },
     "ghcr.io/devcontainers/features/mysql:1": {
       "version": "8.0"
+    },
+    "ghcr.io/devcontainers/features/redis:1": {}
+  },
+
+  "postCreateCommand": "composer install && npm install",
+
+  "forwardPorts": [8000, 3306, 6379],
+
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "bmewburn.vscode-intelephense-client",
+        "MehediDracula.php-namespace-resolver",
+        "onecentlin.laravel-blade",
+        "amiralizadeh9480.laravel-extra-intellisense",
+        "esbenp.prettier-vscode",
+        "dbaeumer.vscode-eslint"
+      ]
     }
   },
-  "postCreateCommand": "composer install && npm install"
+
+  "remoteUser": "vscode",
+
+  "containerEnv": {
+    "DB_CONNECTION": "mysql",
+    "DB_HOST": "localhost",
+    "DB_PORT": "3306",
+    "DB_DATABASE": "laravel",
+    "DB_USERNAME": "root",
+    "DB_PASSWORD": "root"
+  }
 }
