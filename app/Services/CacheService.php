@@ -39,7 +39,7 @@ class CacheService
             return [
                 'featured_cars' => NewCars::where('is_featured', true)->limit(8)->get(),
                 'latest_cars' => NewCars::latest()->limit(6)->get(),
-                'popular_brands' => Brand::withCount('cars')->orderBy('cars_count', 'desc')->limit(10)->get(),
+                'popular_brands' => Brand::where('is_active', true)->orderBy('name')->limit(10)->get(),
                 'latest_blogs' => Blog::where('status', 'published')->latest()->limit(4)->get(),
             ];
         });
@@ -78,7 +78,7 @@ class CacheService
     {
         return Cache::remember('blogs:popular', self::BLOGS_CACHE_TTL, function () {
             return Blog::where('status', 'published')
-                ->orderBy('views_count', 'desc')
+                ->orderBy('view_count', 'desc')
                 ->limit(5)
                 ->get();
         });
@@ -87,7 +87,7 @@ class CacheService
     public function getCategories()
     {
         return Cache::remember('categories:all', self::FILTERS_CACHE_TTL, function () {
-            return Category::where('status', 'active')->orderBy('order')->get();
+            return Category::where('is_active', true)->orderBy('sort_order')->get();
         });
     }
 
