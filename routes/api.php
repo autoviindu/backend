@@ -3,6 +3,7 @@
 use App\Http\Controllers\API\V1\UserTestDriveRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Cache;
 use App\Http\Controllers\API\V1\AuthController;
 use App\Http\Controllers\API\V1\HomeCarController;
 use App\Http\Controllers\API\V1\FilterController;
@@ -234,6 +235,8 @@ Route::prefix('v1')->group(function () {
     // Email verification endpoints
     Route::post('/auth/verify-email', [AuthController::class, 'verifyEmail']);
     Route::post('/auth/resend-verification', [AuthController::class, 'resendVerification']);
+    
+
     Route::get('/home-data', [HomeCarController::class, 'homePageData'])->name('home.data');
     Route::get('/new-car/{brand}/{model}', [FilterController::class, 'fetchNewCarDetails'])->name('fetchCar.data');
     Route::get('/new-car/{brand}/{model}/blogs', [FilterController::class, 'getCarBlogs'])->name('fetchCar.blogs');
@@ -342,6 +345,16 @@ Route::prefix('v1')->group(function () {
             // Document pickup and delivery
             Route::post('/delivery/pickup-request', [DotmPaymentController::class, 'requestDocumentPickup']);
             Route::post('/delivery/delivery-request', [DotmPaymentController::class, 'requestDocumentDelivery']);
+        });
+
+        // Cache management routes (superadmin/admin only + IP restricted)
+        Route::middleware(['jwt.auth', 'admin.super'])->prefix('admin/system/cache')->group(function () {
+            Route::delete('/clear', [\App\Http\Controllers\API\V1\CacheController::class, 'clearAll']);
+            Route::delete('/clear/{type}', [\App\Http\Controllers\API\V1\CacheController::class, 'clearByType']);
+            Route::delete('/page/{page}', [\App\Http\Controllers\API\V1\CacheController::class, 'clearPage']);
+            Route::post('/optimize', [\App\Http\Controllers\API\V1\CacheController::class, 'optimize']);
+            Route::delete('/flush', [\App\Http\Controllers\API\V1\CacheController::class, 'flush']);
+            Route::get('/stats', [\App\Http\Controllers\API\V1\CacheController::class, 'stats']);
         });
 
         // DOTM endpoints - for users with DOTM access (admin/superadmin OR moderator+staff OR staff)

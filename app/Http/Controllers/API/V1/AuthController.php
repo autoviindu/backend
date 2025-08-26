@@ -74,9 +74,14 @@ class AuthController extends Controller
                 'expires_at' => now()->addHours(24)->timestamp
             ], 86400); // 24 hours in seconds
 
-            // Send verification email - temporarily disabled to fix registration
-            // TODO: Fix email sending issue
-            \Log::info('Registration successful for user: ' . $user->email . ' (email sending temporarily disabled)');
+            // Send verification email
+            try {
+                Mail::to($user->email)->send(new VerificationEmail($user, $verificationToken));
+                \Log::info('Verification email sent successfully to: ' . $user->email);
+            } catch (\Exception $e) {
+                \Log::error('Failed to send verification email: ' . $e->getMessage());
+                // Don't fail registration if email fails
+            }
 
             return response()->json([
                 'message' => 'User registered successfully! Please check your email for verification instructions.',

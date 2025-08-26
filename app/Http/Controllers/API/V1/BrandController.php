@@ -7,6 +7,7 @@ use App\Models\Brand;
 use App\Http\Resources\BrandResource;
 use App\Http\Requests\StoreBrandRequest;
 use App\Services\FileService;
+use App\Services\CacheService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
@@ -17,10 +18,12 @@ class BrandController extends Controller
     use ApiResponse;
 
     protected $fileService;
+    protected $cacheService;
 
-    public function __construct(FileService $fileService)
+    public function __construct(FileService $fileService, CacheService $cacheService)
     {
         $this->fileService = $fileService;
+        $this->cacheService = $cacheService;
     }
 
     /**
@@ -103,28 +106,29 @@ class BrandController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        // Cache key based on request parameters
-        $cacheKey = 'brands_index_' . md5(serialize($request->only(['active', 'search', 'per_page', 'page'])));
-        
-        return Cache::remember($cacheKey, 1800, function () use ($request) {
-            try {
-                // Optimized query with selective fields
+        try {
+            if (!$request->has('search') && !$request->has('per_page')) {
+                // Use cached brands for simple requests
+                $brands = $this->cacheService->getBrands();
+                return response()->json(BrandResource::collection($brands));
+            }
+            
+            // Cache key based on request parameters for complex queries
+            $cacheKey = 'brands_index_' . md5(serialize($request->only(['active', 'search', 'per_page', 'page'])));
+            
+            return Cache::remember($cacheKey, 1800, function () use ($request) {
                 $query = Brand::select(['id', 'name', 'slug', 'logo_path', 'is_active', 'created_at', 'updated_at']);
 
-                // Filter by active status
                 if ($request->has('active')) {
                     $query->where('is_active', $request->boolean('active'));
                 }
 
-                // Search by name with index optimization
                 if ($request->filled('search')) {
-                    $query->where('name', 'like', $request->search . '%'); // Use prefix search for better index usage
+                    $query->where('name', 'like', $request->search . '%');
                 }
 
-                // Order by name by default
                 $query->orderBy('name');
 
-                // Paginate or get all
                 if ($request->has('per_page')) {
                     $brands = $query->paginate($request->per_page);
                     return response()->json([
@@ -142,10 +146,10 @@ class BrandController extends Controller
                     $brands = $query->get();
                     return response()->json(BrandResource::collection($brands));
                 }
-            } catch (\Exception $e) {
-                return response()->json(['error' => 'Failed to retrieve brands'], 500);
-            }
-        });
+            });
+        } catch (\Exception $e) {
+            return response()->json(['error' => 'Failed to retrieve brands'], 500);
+        }
     }
 
     /**
@@ -212,6 +216,9 @@ class BrandController extends Controller
             \Log::info('Creating brand with data', ['data' => $data]);
             
             $brand = Brand::create($data);
+            
+            // Clear brands cache
+            $this->cacheService->clearBrandsCache();
 
             \Log::info('Brand created successfully', ['brand_id' => $brand->id]);
 
@@ -325,6 +332,9 @@ class BrandController extends Controller
             \Log::info('Updating brand with data', ['brand_id' => $brand->id, 'data' => $data]);
             
             $brand->update($data);
+            
+            // Clear brands cache
+            $this->cacheService->clearBrandsCache();
 
             \Log::info('Brand updated successfully', ['brand_id' => $brand->id]);
 
@@ -363,6 +373,9 @@ class BrandController extends Controller
             }
 
             $brand->delete();
+            
+            // Clear brands cache
+            $this->cacheService->clearBrandsCache();
 
             return $this->successResponse(
                 null,
@@ -378,26 +391,15 @@ class BrandController extends Controller
      */
     public function withCarCounts(): JsonResponse
     {
-        return Cache::remember('brands_with_car_counts', 1800, function () {
-            try {
-                // Optimized query with selective fields and efficient counting
-                $brands = Brand::select(['id', 'name', 'slug', 'logo_path', 'total_new_cars', 'total_used_cars', 'is_active'])
-                    ->where('is_active', true)
-                    ->where(function ($query) {
-                        $query->where('total_new_cars', '>', 0)
-                              ->orWhere('total_used_cars', '>', 0);
-                    })
-                    ->orderBy('name')
-                    ->get();
-
-                return $this->successResponse(
-                    BrandResource::collection($brands),
-                    'Brands with car counts retrieved successfully'
-                );
-            } catch (\Exception $e) {
-                return $this->errorResponse('Failed to retrieve brands with car counts', 500);
-            }
-        });
+        try {
+            $brands = $this->cacheService->getBrandsWithCarCounts();
+            return $this->successResponse(
+                BrandResource::collection($brands),
+                'Brands with car counts retrieved successfully'
+            );
+        } catch (\Exception $e) {
+            return $this->errorResponse('Failed to retrieve brands with car counts', 500);
+        }
     }
 
     /**
@@ -407,6 +409,9 @@ class BrandController extends Controller
     {
         try {
             $brand->update(['is_active' => !$brand->is_active]);
+            
+            // Clear brands cache
+            $this->cacheService->clearBrandsCache();
 
             return $this->successResponse(
                 new BrandResource($brand),
