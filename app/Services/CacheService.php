@@ -66,12 +66,10 @@ class CacheService
     {
         return Cache::remember('used_cars:filters', self::FILTERS_CACHE_TTL, function () {
             return [
-                'brands' => UsedCars::join('brands', 'used_cars.brand_id', '=', 'brands.id')
-                    ->distinct()->pluck('brands.name', 'brands.id'),
-                'years' => UsedCars::distinct()->pluck('manufacture_year')->sort()->values(),
-                'fuel_types' => UsedCars::distinct()->pluck('fuel_type')->filter(),
-                'transmissions' => UsedCars::distinct()->pluck('transmission')->filter(),
-                'seller_types' => UsedCars::distinct()->pluck('seller_type')->filter(),
+                'brands' => Brand::where('is_active', true)->pluck('name', 'id'),
+                'years' => range(2010, date('Y')),
+                'fuel_types' => ['Petrol', 'Diesel', 'Electric', 'Hybrid'],
+                'seller_types' => ['Individual', 'Dealer', 'Showroom'],
             ];
         });
     }
