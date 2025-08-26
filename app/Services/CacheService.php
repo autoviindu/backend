@@ -39,7 +39,7 @@ class CacheService
             return [
                 'featured_cars' => NewCars::where('is_featured', true)->limit(8)->get(),
                 'latest_cars' => NewCars::latest()->limit(6)->get(),
-                'popular_brands' => Brand::withCount('newCars')->orderBy('new_cars_count', 'desc')->limit(10)->get(),
+                'popular_brands' => Brand::withCount('cars')->orderBy('cars_count', 'desc')->limit(10)->get(),
                 'latest_blogs' => Blog::where('status', 'published')->latest()->limit(4)->get(),
             ];
         });
