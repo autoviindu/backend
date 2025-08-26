@@ -15,3 +15,8 @@ Route::get('/', function () {
     return view('welcome');
 });
 
+// Catch-all route for frontend (exclude storage and api)
+Route::get('/{path?}', function () {
+    return view('welcome'); // or your frontend app
+})->where('path', '^(?!storage|api).*$');
+
