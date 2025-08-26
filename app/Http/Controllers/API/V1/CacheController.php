@@ -149,17 +149,29 @@ class CacheController extends Controller
     public function stats()
     {
         try {
-            $redis = Redis::connection();
-            $info = $redis->info();
-            $keys = Redis::keys('*');
+            $cacheDriver = config('cache.default');
+            $stats = ['cache_driver' => $cacheDriver, 'timestamp' => now()];
             
-            return response()->json([
-                'total_keys' => count($keys),
-                'memory_used' => $info['used_memory_human'] ?? 'N/A',
-                'connected_clients' => $info['connected_clients'] ?? 'N/A',
-                'cache_keys' => array_slice($keys, 0, 20),
-                'timestamp' => now()
-            ]);
+            if ($cacheDriver === 'redis' && class_exists('Redis')) {
+                $redis = Redis::connection();
+                $info = $redis->info();
+                $keys = Redis::keys('*');
+                $stats = array_merge($stats, [
+                    'total_keys' => count($keys),
+                    'memory_used' => $info['used_memory_human'] ?? 'N/A',
+                    'connected_clients' => $info['connected_clients'] ?? 'N/A',
+                    'cache_keys' => array_slice($keys, 0, 20)
+                ]);
+            } else {
+                $stats = array_merge($stats, [
+                    'total_keys' => 'N/A (Database cache)',
+                    'memory_used' => 'N/A',
+                    'connected_clients' => 'N/A',
+                    'cache_keys' => ['Using database cache - keys not listable']
+                ]);
+            }
+            
+            return response()->json($stats);
         } catch (\Exception $e) {
             return response()->json(['error' => 'Failed to get cache stats'], 500);
         }
@@ -177,7 +189,11 @@ class CacheController extends Controller
         
         try {
             Cache::flush();
-            Redis::flushdb();
+            
+            // Only flush Redis if extension is available
+            if (config('cache.default') === 'redis' && class_exists('Redis')) {
+                Redis::flushdb();
+            }
             
             \Log::warning('Emergency cache flush performed', ['user_id' => $user->id, 'role' => $user->primaryRole()]);
             return response()->json([

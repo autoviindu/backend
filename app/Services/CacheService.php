@@ -4,10 +4,11 @@ namespace App\Services;
 
 use Illuminate\Support\Facades\Cache;
 use App\Models\Brand;
-use App\Models\Car;
+use App\Models\NewCars;
 use App\Models\Blog;
 use App\Models\Category;
-use App\Models\UsedCar;
+use App\Models\UsedCars;
+use Illuminate\Support\Facades\DB;
 
 class CacheService
 {
@@ -36,9 +37,9 @@ class CacheService
     {
         return Cache::remember('home:page_data', self::HOME_DATA_CACHE_TTL, function () {
             return [
-                'featured_cars' => Car::where('is_featured', true)->limit(8)->get(),
-                'latest_cars' => Car::latest()->limit(6)->get(),
-                'popular_brands' => Brand::withCount('cars')->orderBy('cars_count', 'desc')->limit(10)->get(),
+                'featured_cars' => NewCars::where('is_featured', true)->limit(8)->get(),
+                'latest_cars' => NewCars::latest()->limit(6)->get(),
+                'popular_brands' => Brand::withCount('newCars')->orderBy('new_cars_count', 'desc')->limit(10)->get(),
                 'latest_blogs' => Blog::where('status', 'published')->latest()->limit(4)->get(),
             ];
         });
@@ -48,10 +49,10 @@ class CacheService
     {
         return Cache::remember('filters:options', self::FILTERS_CACHE_TTL, function () {
             return [
-                'brands' => Brand::where('status', 'active')->pluck('name', 'id'),
-                'body_types' => Car::distinct()->pluck('body_type')->filter(),
-                'fuel_types' => Car::distinct()->pluck('fuel_type')->filter(),
-                'years' => Car::distinct()->pluck('year')->sort()->values(),
+                'brands' => Brand::where('is_active', true)->pluck('name', 'id'),
+                'body_types' => NewCars::distinct()->pluck('body_type')->filter(),
+                'fuel_types' => NewCars::distinct()->pluck('fuel_type')->filter(),
+                'years' => NewCars::distinct()->pluck('year')->sort()->values(),
                 'price_ranges' => [
                     ['min' => 0, 'max' => 1000000, 'label' => 'Under 10 Lakh'],
                     ['min' => 1000000, 'max' => 2000000, 'label' => '10-20 Lakh'],
@@ -66,11 +67,11 @@ class CacheService
     {
         return Cache::remember('used_cars:filters', self::FILTERS_CACHE_TTL, function () {
             return [
-                'brands' => UsedCar::join('brands', 'used_cars.brand_id', '=', 'brands.id')
+                'brands' => UsedCars::join('brands', 'used_cars.brand_id', '=', 'brands.id')
                     ->distinct()->pluck('brands.name', 'brands.id'),
-                'years' => UsedCar::distinct()->pluck('year')->sort()->values(),
-                'fuel_types' => UsedCar::distinct()->pluck('fuel_type')->filter(),
-                'provinces' => UsedCar::distinct()->pluck('province')->filter(),
+                'years' => UsedCars::distinct()->pluck('year')->sort()->values(),
+                'fuel_types' => UsedCars::distinct()->pluck('fuel_type')->filter(),
+                'provinces' => UsedCars::distinct()->pluck('province')->filter(),
             ];
         });
     }
