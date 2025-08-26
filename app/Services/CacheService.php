@@ -50,9 +50,8 @@ class CacheService
         return Cache::remember('filters:options', self::FILTERS_CACHE_TTL, function () {
             return [
                 'brands' => Brand::where('is_active', true)->pluck('name', 'id'),
-                'body_types' => NewCars::distinct()->pluck('body_type')->filter(),
-                'fuel_types' => NewCars::distinct()->pluck('fuel_type')->filter(),
-                'years' => NewCars::distinct()->pluck('year')->sort()->values(),
+                'car_types' => NewCars::distinct()->pluck('car_type')->filter(),
+                'years' => NewCars::distinct()->pluck('manufacture_year')->sort()->values(),
                 'price_ranges' => [
                     ['min' => 0, 'max' => 1000000, 'label' => 'Under 10 Lakh'],
                     ['min' => 1000000, 'max' => 2000000, 'label' => '10-20 Lakh'],
@@ -69,9 +68,10 @@ class CacheService
             return [
                 'brands' => UsedCars::join('brands', 'used_cars.brand_id', '=', 'brands.id')
                     ->distinct()->pluck('brands.name', 'brands.id'),
-                'years' => UsedCars::distinct()->pluck('year')->sort()->values(),
+                'years' => UsedCars::distinct()->pluck('manufacture_year')->sort()->values(),
                 'fuel_types' => UsedCars::distinct()->pluck('fuel_type')->filter(),
-                'provinces' => UsedCars::distinct()->pluck('province')->filter(),
+                'transmissions' => UsedCars::distinct()->pluck('transmission')->filter(),
+                'seller_types' => UsedCars::distinct()->pluck('seller_type')->filter(),
             ];
         });
     }
