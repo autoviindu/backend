@@ -117,7 +117,7 @@ class AuthController extends Controller
 
             // Optimized user lookup with selective fields
             $loginField = filter_var($identity, FILTER_VALIDATE_EMAIL) ? 'email' : 'username';
-            $user = User::select(['id', 'name', 'email', 'username', 'password', 'google2fa_secret'])
+            $user = User::select(['id', 'name', 'email', 'username', 'password', 'is_active', 'google2fa_secret', 'two_factor_enabled'])
                 ->with('roles:id,role,abilities')
                 ->where($loginField, $identity)
                 ->first();
