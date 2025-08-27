@@ -128,9 +128,25 @@ class AuthController extends Controller
 
             // Check if user account is active
             if (!$user->is_active) {
+                // Auto-resend verification email
+                $verificationToken = Str::random(64);
+                Cache::put("email_verification:{$verificationToken}", [
+                    'user_id' => $user->id,
+                    'email' => $user->email,
+                    'expires_at' => now()->addHours(24)
+                ], now()->addHours(24));
+
+                try {
+                    Mail::to($user->email)->send(new VerificationEmail($user, $verificationToken));
+                    \Log::info('Verification email resent to inactive user: ' . $user->email);
+                } catch (\Exception $e) {
+                    \Log::error('Failed to resend verification email: ' . $e->getMessage());
+                }
+
                 return response()->json([
-                    'message' => 'Account not activated. Please verify your email address.',
-                    'requires_verification' => true
+                    'message' => 'Account not activated. Verification email sent again to your email address.',
+                    'requires_verification' => true,
+                    'email_sent' => true
                 ], 403);
             }
 
