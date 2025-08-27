@@ -30,7 +30,7 @@ class UserController extends Controller
             
             return Cache::remember($cacheKey, 60, function () use ($request) { // Reduced cache time for debugging
             // Optimized query with selective fields
-            $query = User::select(['id', 'name', 'email', 'username', 'active', 'created_at', 'updated_at']);
+            $query = User::select(['id', 'name', 'email', 'username', 'created_at', 'updated_at']);
 
             // Search by id, name, or email with index optimization
             if ($search = $request->input('search')) {
@@ -46,14 +46,10 @@ class UserController extends Controller
                 $query->whereHas('roles', fn($q) => $q->where('role', $role));
             }
 
-            // Filter by status
-            if ($status = $request->input('status')) {
-                if ($status === "Active") {
-                    $query->where('active', true);
-                } elseif ($status === "Inactive") {
-                    $query->where('active', false);
-                }
-            }
+            // Filter by status (removed - no active column)
+            // if ($status = $request->input('status')) {
+            //     // No active column in users table
+            // }
 
             // Optimized date sorting
             if ($request->input('date') === 'Newest') {
@@ -275,5 +271,7 @@ class UserController extends Controller
             ], 500);
         }
     }
+
+
 
 }

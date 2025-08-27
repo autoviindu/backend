@@ -56,6 +56,7 @@ class AuthController extends Controller
                 'email' => strtolower(trim($data['email'])),
                 'username' => trim($data['username']),
                 'password' => Hash::make($data['password']),
+                'is_active' => false, // User inactive until email verification
             ]);
 
             $basicRole = Role::where('role', 'basic')->first();
@@ -123,6 +124,14 @@ class AuthController extends Controller
 
             if (!$user || !\Hash::check($password, $user->password)) {
                 return response()->json(['message' => 'Invalid credentials.'], 401);
+            }
+
+            // Check if user account is active
+            if (!$user->is_active) {
+                return response()->json([
+                    'message' => 'Account not activated. Please verify your email address.',
+                    'requires_verification' => true
+                ], 403);
             }
 
             // Use efficient primaryRole logic
@@ -346,8 +355,9 @@ class AuthController extends Controller
             ], 404);
         }
 
-        // Mark email as verified
+        // Mark email as verified and activate user
         $user->email_verified_at = now();
+        $user->is_active = true; // Activate user upon email verification
         $user->save();
 
         // Remove the verification token from cache
