@@ -128,25 +128,14 @@ class AuthController extends Controller
 
             // Check if user account is active
             if (!$user->is_active) {
-                // Auto-resend verification email
-                $verificationToken = Str::random(64);
-                Cache::put("email_verification:{$verificationToken}", [
-                    'user_id' => $user->id,
-                    'email' => $user->email,
-                    'expires_at' => now()->addHours(24)
-                ], now()->addHours(24));
-
-                try {
-                    Mail::to($user->email)->send(new VerificationEmail($user, $verificationToken));
-                    \Log::info('Verification email resent to inactive user: ' . $user->email);
-                } catch (\Exception $e) {
-                    \Log::error('Failed to resend verification email: ' . $e->getMessage());
-                }
-
+                // Store email in session for verification page
+                session(['pending_verification_email' => $user->email]);
+                
                 return response()->json([
-                    'message' => 'Account not activated. Verification email sent again to your email address.',
+                    'message' => 'Account not activated. Please verify your email address.',
                     'requires_verification' => true,
-                    'email_sent' => true
+                    'email' => $user->email,
+                    'redirect_to' => '/verify-email'
                 ], 403);
             }
 
@@ -411,6 +400,24 @@ class AuthController extends Controller
             ], 400);
         }
 
+        // Production rate limiting: 2 minutes in production, 1 minute in development
+        $cooldownMinutes = config('app.env') === 'production' ? 2 : 1;
+        $canResend = !$user->last_verification_sent || 
+                    now()->diffInMinutes($user->last_verification_sent) >= $cooldownMinutes;
+
+        if (!$canResend) {
+            $waitTime = ($cooldownMinutes * 60) - now()->diffInSeconds($user->last_verification_sent);
+            \Log::warning('Rate limit hit for verification email', [
+                'email' => $user->email,
+                'ip' => request()->ip(),
+                'wait_time' => $waitTime
+            ]);
+            return response()->json([
+                'message' => "Please wait {$waitTime} seconds before requesting another verification email.",
+                'wait_time' => $waitTime
+            ], 429);
+        }
+
         // Generate new verification token
         $verificationToken = Str::random(64);
         
@@ -420,16 +427,31 @@ class AuthController extends Controller
             'expires_at' => now()->addHours(24)
         ], now()->addHours(24));
 
+        // Update last verification sent time
+        $user->update(['last_verification_sent' => now()]);
+
         // Send verification email
         try {
             Mail::to($user->email)->send(new VerificationEmail($user, $verificationToken));
+            \Log::info('Verification email sent', [
+                'email' => $user->email,
+                'ip' => request()->ip(),
+                'user_agent' => request()->userAgent()
+            ]);
         } catch (\Exception $e) {
-            // Log the email error but don't fail the registration
-            \Log::error('Failed to send verification email: ' . $e->getMessage());
+            \Log::error('Failed to send verification email', [
+                'email' => $user->email,
+                'error' => $e->getMessage(),
+                'ip' => request()->ip()
+            ]);
+            return response()->json([
+                'message' => 'Failed to send verification email. Please try again later.'
+            ], 500);
         }
 
         return response()->json([
-            'message' => 'Verification email sent successfully!'
+            'message' => 'Verification email sent successfully!',
+            'next_resend_available_in' => $cooldownMinutes * 60
         ]);
     }
 
@@ -459,18 +481,32 @@ class AuthController extends Controller
         return $suggestions;
     }
 
-    // Debug endpoint to check existing users (remove this in production)
-    public function debugUsers()
+    // Get pending verification email from session
+    public function getPendingVerificationEmail(Request $request)
     {
-        $users = User::select('id', 'name', 'email', 'username', 'created_at')
-                    ->orderBy('created_at', 'desc')
-                    ->limit(10)
-                    ->get();
+        $email = session('pending_verification_email');
         
+        if (!$email) {
+            return response()->json([
+                'message' => 'No pending verification email found.'
+            ], 404);
+        }
+
         return response()->json([
-            'total_users' => User::count(),
-            'recent_users' => $users
+            'email' => $email
         ]);
     }
+
+    // Clear pending verification email from session
+    public function clearPendingVerificationEmail(Request $request)
+    {
+        session()->forget('pending_verification_email');
+        
+        return response()->json([
+            'message' => 'Session cleared successfully.'
+        ]);
+    }
+
+
 
 }

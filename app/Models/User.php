@@ -29,6 +29,8 @@ class User extends Authenticatable implements JWTSubject
         'password',
         'google2fa_secret', // for 2FA          
         'two_factor_enabled',
+        'is_active',
+        'last_verification_sent',
     ];
 
     /**

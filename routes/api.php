@@ -229,12 +229,14 @@ Route::prefix('v1')->group(function () {
     Route::post('/auth/check-email', [AuthController::class, 'checkEmail']);
     Route::post('/auth/check-username', [AuthController::class, 'checkUsername']);
     
-    // Debug endpoint (remove in production)
-    Route::get('/debug/users', [AuthController::class, 'debugUsers']);
+
 
     // Email verification endpoints
     Route::post('/auth/verify-email', [AuthController::class, 'verifyEmail']);
-    Route::post('/auth/resend-verification', [AuthController::class, 'resendVerification']);
+    Route::post('/auth/resend-verification', [AuthController::class, 'resendVerification'])
+        ->middleware('App\Http\Middleware\VerificationRateLimit');
+    Route::get('/auth/pending-verification-email', [AuthController::class, 'getPendingVerificationEmail']);
+    Route::delete('/auth/pending-verification-email', [AuthController::class, 'clearPendingVerificationEmail']);
     
 
     Route::get('/home-data', [HomeCarController::class, 'homePageData'])->name('home.data');
