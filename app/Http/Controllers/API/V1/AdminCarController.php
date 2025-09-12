@@ -1180,15 +1180,12 @@ private function createChassisSpecs($variantId, $chassisSpecs)
             if (!empty($warrantyData)) {
                 // Convert roadside_assistance from string to boolean
                 if (isset($warrantyData['roadside_assistance'])) {
-                    // If it's a string that indicates availability, convert to true
-                    // If it's already a boolean, keep as is
                     if (is_string($warrantyData['roadside_assistance'])) {
                         $warrantyData['roadside_assistance'] = !empty($warrantyData['roadside_assistance']) && strtolower($warrantyData['roadside_assistance']) !== 'no' && strtolower($warrantyData['roadside_assistance']) !== 'false';
                     }
                 }
                 
-                $warrantyData['variant_id'] = $variantId;
-                IceWarrantyAndAssistance::create($warrantyData);
+                IceWarrantyAndAssistance::create(array_merge(['variant_id' => $variantId], $warrantyData));
             }
         }
 
@@ -1222,8 +1219,7 @@ private function createChassisSpecs($variantId, $chassisSpecs)
                 return $value !== null && $value !== '';
             });
             if (!empty($warrantyData)) {
-                $warrantyData['variant_id'] = $variantId;
-                ElectricWarrantyService::create($warrantyData);
+                ElectricWarrantyService::create(array_merge(['variant_id' => $variantId], $warrantyData));
             }
         }
     }
@@ -1256,8 +1252,7 @@ private function createChassisSpecs($variantId, $chassisSpecs)
                 return $value !== null && $value !== '';
             });
             if (!empty($warrantyData)) {
-                $warrantyData['variant_id'] = $variantId;
-                HybridWarrantyService::create($warrantyData);
+                HybridWarrantyService::create(array_merge(['variant_id' => $variantId], $warrantyData));
             }
         }
     }
