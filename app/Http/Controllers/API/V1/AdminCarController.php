@@ -1187,11 +1187,7 @@ private function createChassisSpecs($variantId, $chassisSpecs)
                     }
                 }
                 
-                // Get the car ID from the variant
-                $variant = CarVarient::find($variantId);
-                if ($variant) {
-                    IceWarrantyAndAssistance::create(array_merge(['car_id' => $variant->car_id], $warrantyData));
-                }
+                IceWarrantyAndAssistance::create(array_merge(['variant_id' => $variantId], $warrantyData));
             }
         }
 
@@ -1225,11 +1221,7 @@ private function createChassisSpecs($variantId, $chassisSpecs)
                 return $value !== null && $value !== '';
             });
             if (!empty($warrantyData)) {
-                // Get the car ID from the variant
-                $variant = CarVarient::find($variantId);
-                if ($variant) {
-                    ElectricWarrantyService::create(array_merge(['car_id' => $variant->car_id], $warrantyData));
-                }
+                ElectricWarrantyService::create(array_merge(['variant_id' => $variantId], $warrantyData));
             }
         }
     }
@@ -1262,11 +1254,7 @@ private function createChassisSpecs($variantId, $chassisSpecs)
                 return $value !== null && $value !== '';
             });
             if (!empty($warrantyData)) {
-                // Get the car ID from the variant
-                $variant = CarVarient::find($variantId);
-                if ($variant) {
-                    HybridWarrantyService::create(array_merge(['car_id' => $variant->car_id], $warrantyData));
-                }
+                HybridWarrantyService::create(array_merge(['variant_id' => $variantId], $warrantyData));
             }
         }
     }

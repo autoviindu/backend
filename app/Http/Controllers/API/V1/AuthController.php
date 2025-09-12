@@ -432,20 +432,33 @@ class AuthController extends Controller
 
         // Send verification email
         try {
-            Mail::to($user->email)->send(new VerificationEmail($user, $verificationToken));
-            \Log::info('Verification email sent', [
+            \Log::info('Attempting to send verification email', [
                 'email' => $user->email,
-                'ip' => request()->ip(),
-                'user_agent' => request()->userAgent()
+                'token' => $verificationToken,
+                'mail_config' => [
+                    'mailer' => config('mail.default'),
+                    'host' => config('mail.mailers.smtp.host'),
+                    'port' => config('mail.mailers.smtp.port'),
+                    'from' => config('mail.from.address')
+                ]
+            ]);
+            
+            Mail::to($user->email)->send(new VerificationEmail($user, $verificationToken));
+            
+            \Log::info('Verification email sent successfully', [
+                'email' => $user->email,
+                'ip' => request()->ip()
             ]);
         } catch (\Exception $e) {
             \Log::error('Failed to send verification email', [
                 'email' => $user->email,
                 'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
                 'ip' => request()->ip()
             ]);
             return response()->json([
-                'message' => 'Failed to send verification email. Please try again later.'
+                'message' => 'Failed to send verification email. Please try again later.',
+                'debug' => config('app.debug') ? $e->getMessage() : null
             ], 500);
         }
 
