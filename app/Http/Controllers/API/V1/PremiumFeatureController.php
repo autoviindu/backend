@@ -17,7 +17,7 @@ class PremiumFeatureController extends Controller
     {
         $user = Auth::user();
         
-        if (!$user || !in_array('view_premium_features', $user->allRoleAbilities()) && !in_array('*', $user->allRoleAbilities())) {
+        if (!$user || (!in_array('view_premium_features', $user->allRoleAbilities()) && !in_array('*', $user->allRoleAbilities()) && !in_array($user->primaryRole(), ['admin', 'superadmin']))) {
             return response()->json([
                 'success' => false,
                 'message' => 'Unauthorized access to premium features'
@@ -46,7 +46,7 @@ class PremiumFeatureController extends Controller
     {
         $user = Auth::user();
         
-        if (!$user || !in_array('create_premium_features', $user->allRoleAbilities()) && !in_array('*', $user->allRoleAbilities())) {
+        if (!$user || (!in_array('create_premium_features', $user->allRoleAbilities()) && !in_array('*', $user->allRoleAbilities()) && !in_array($user->primaryRole(), ['admin', 'superadmin']))) {
             return response()->json([
                 'success' => false,
                 'message' => 'Unauthorized to create premium features'
@@ -87,7 +87,7 @@ class PremiumFeatureController extends Controller
     {
         $user = Auth::user();
         
-        if (!$user || !in_array('view_premium_features', $user->allRoleAbilities()) && !in_array('*', $user->allRoleAbilities())) {
+        if (!$user || (!in_array('view_premium_features', $user->allRoleAbilities()) && !in_array('*', $user->allRoleAbilities()) && !in_array($user->primaryRole(), ['admin', 'superadmin']))) {
             return response()->json([
                 'success' => false,
                 'message' => 'Unauthorized access to premium features'
@@ -123,7 +123,7 @@ class PremiumFeatureController extends Controller
     {
         $user = Auth::user();
         
-        if (!$user || !in_array('update_premium_features', $user->allRoleAbilities()) && !in_array('*', $user->allRoleAbilities())) {
+        if (!$user || (!in_array('update_premium_features', $user->allRoleAbilities()) && !in_array('*', $user->allRoleAbilities()) && !in_array($user->primaryRole(), ['admin', 'superadmin']))) {
             return response()->json([
                 'success' => false,
                 'message' => 'Unauthorized to update premium features'
@@ -173,7 +173,7 @@ class PremiumFeatureController extends Controller
     {
         $user = Auth::user();
         
-        if (!$user || !in_array('delete_premium_features', $user->allRoleAbilities()) && !in_array('*', $user->allRoleAbilities())) {
+        if (!$user || (!in_array('delete_premium_features', $user->allRoleAbilities()) && !in_array('*', $user->allRoleAbilities()) && !in_array($user->primaryRole(), ['admin', 'superadmin']))) {
             return response()->json([
                 'success' => false,
                 'message' => 'Unauthorized to delete premium features'
