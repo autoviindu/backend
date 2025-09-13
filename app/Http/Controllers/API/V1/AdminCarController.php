@@ -1185,7 +1185,9 @@ private function createChassisSpecs($variantId, $chassisSpecs)
                     }
                 }
                 
-                IceWarrantyAndAssistance::create(array_merge(['variant_id' => $variantId], $warrantyData));
+                // Ensure variant_id is always present
+                $warrantyData['variant_id'] = $variantId;
+                IceWarrantyAndAssistance::create($warrantyData);
             }
         }
 
@@ -1219,7 +1221,8 @@ private function createChassisSpecs($variantId, $chassisSpecs)
                 return $value !== null && $value !== '';
             });
             if (!empty($warrantyData)) {
-                ElectricWarrantyService::create(array_merge(['variant_id' => $variantId], $warrantyData));
+                $warrantyData['variant_id'] = $variantId;
+                ElectricWarrantyService::create($warrantyData);
             }
         }
     }
@@ -1252,7 +1255,8 @@ private function createChassisSpecs($variantId, $chassisSpecs)
                 return $value !== null && $value !== '';
             });
             if (!empty($warrantyData)) {
-                HybridWarrantyService::create(array_merge(['variant_id' => $variantId], $warrantyData));
+                $warrantyData['variant_id'] = $variantId;
+                HybridWarrantyService::create($warrantyData);
             }
         }
     }
