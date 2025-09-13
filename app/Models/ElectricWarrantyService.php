@@ -10,7 +10,7 @@ class ElectricWarrantyService extends Model
     use HasFactory;
 
     protected $fillable = [
-        'car_id',
+        'variant_id',
         'standard_warranty',
         'battery_warranty',
         'roadside_assistance_available',
@@ -20,7 +20,7 @@ class ElectricWarrantyService extends Model
 
     public function CarVarient()
     {
-        return $this->belongsTo(NewCars::class, 'car_id');
+        return $this->belongsTo(CarVarient::class, 'variant_id');
     }
 }
 

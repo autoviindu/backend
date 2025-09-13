@@ -1174,9 +1174,17 @@ private function createChassisSpecs($variantId, $chassisSpecs)
 
         // ICE Warranty & Assistance
         if (isset($variantData['iceFields']['warranty_assistance'])) {
+            \Log::info('Processing ICE warranty data', [
+                'variant_id' => $variantId,
+                'raw_warranty_data' => $variantData['iceFields']['warranty_assistance']
+            ]);
+            
             $warrantyData = array_filter($variantData['iceFields']['warranty_assistance'], function($value) {
                 return $value !== null && $value !== '';
             });
+            
+            \Log::info('Filtered warranty data', ['filtered_data' => $warrantyData]);
+            
             if (!empty($warrantyData)) {
                 // Convert roadside_assistance from string to boolean
                 if (isset($warrantyData['roadside_assistance'])) {
@@ -1187,6 +1195,9 @@ private function createChassisSpecs($variantId, $chassisSpecs)
                 
                 // Ensure variant_id is always present
                 $warrantyData['variant_id'] = $variantId;
+                
+                \Log::info('Final warranty data before create', ['final_data' => $warrantyData]);
+                
                 IceWarrantyAndAssistance::create($warrantyData);
             }
         }
