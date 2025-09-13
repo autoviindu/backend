@@ -815,6 +815,9 @@ class AdminCarController extends Controller
                 $this->createCarContents($car->id, $request);
             }
 
+            // Create warranty data at car level
+            $this->createCarWarrantyData($car->id, $validated['engine_type'], $request);
+
             DB::commit();
             
             // Clear car-related caches
@@ -1172,35 +1175,7 @@ private function createChassisSpecs($variantId, $chassisSpecs)
             }
         }
 
-        // ICE Warranty & Assistance
-        if (isset($variantData['iceFields']['warranty_assistance'])) {
-            \Log::info('Processing ICE warranty data', [
-                'variant_id' => $variantId,
-                'raw_warranty_data' => $variantData['iceFields']['warranty_assistance']
-            ]);
-            
-            $warrantyData = array_filter($variantData['iceFields']['warranty_assistance'], function($value) {
-                return $value !== null && $value !== '';
-            });
-            
-            \Log::info('Filtered warranty data', ['filtered_data' => $warrantyData]);
-            
-            if (!empty($warrantyData)) {
-                // Convert roadside_assistance from string to boolean
-                if (isset($warrantyData['roadside_assistance'])) {
-                    if (is_string($warrantyData['roadside_assistance'])) {
-                        $warrantyData['roadside_assistance'] = !empty($warrantyData['roadside_assistance']) && strtolower($warrantyData['roadside_assistance']) !== 'no' && strtolower($warrantyData['roadside_assistance']) !== 'false';
-                    }
-                }
-                
-                // Ensure variant_id is always present
-                $warrantyData['variant_id'] = $variantId;
-                
-                \Log::info('Final warranty data before create', ['final_data' => $warrantyData]);
-                
-                IceWarrantyAndAssistance::create($warrantyData);
-            }
-        }
+
 
     }
 
@@ -1226,16 +1201,7 @@ private function createChassisSpecs($variantId, $chassisSpecs)
             }
         }
 
-        // Electric Warranty Services
-        if (isset($variantData['electricFields']['warranty_services'])) {
-            $warrantyData = array_filter($variantData['electricFields']['warranty_services'], function($value) {
-                return $value !== null && $value !== '';
-            });
-            if (!empty($warrantyData)) {
-                $warrantyData['variant_id'] = $variantId;
-                ElectricWarrantyService::create($warrantyData);
-            }
-        }
+
     }
 
     private function createHybridEngineData($variantId, $variantData)
@@ -1260,16 +1226,7 @@ private function createChassisSpecs($variantId, $chassisSpecs)
             }
         }
 
-        // Hybrid Warranty Services
-        if (isset($variantData['hybridFields']['warranty_services'])) {
-            $warrantyData = array_filter($variantData['hybridFields']['warranty_services'], function($value) {
-                return $value !== null && $value !== '';
-            });
-            if (!empty($warrantyData)) {
-                $warrantyData['variant_id'] = $variantId;
-                HybridWarrantyService::create($warrantyData);
-            }
-        }
+
     }
 
     private function createAdasFeatures($variantId, $adasFeatures)
@@ -1455,6 +1412,61 @@ private function handleVariantColorImages($variantId, $request, $variantData, $b
     
     \Log::info("=== END VARIANT COLOR IMAGES DEBUG ===");
 }
+
+    private function createCarWarrantyData($carId, $engineType, $request)
+    {
+        if (!$request->has('variants')) {
+            return;
+        }
+
+        $variants = json_decode($request->input('variants'), true);
+        $firstVariant = $variants[0] ?? null;
+        
+        if (!$firstVariant) {
+            return;
+        }
+
+        switch ($engineType) {
+            case 'ICE':
+                if (isset($firstVariant['iceFields']['warranty_assistance'])) {
+                    $warrantyData = array_filter($firstVariant['iceFields']['warranty_assistance'], function($value) {
+                        return $value !== null && $value !== '';
+                    });
+                    if (!empty($warrantyData)) {
+                        if (isset($warrantyData['roadside_assistance'])) {
+                            if (is_string($warrantyData['roadside_assistance'])) {
+                                $warrantyData['roadside_assistance'] = !empty($warrantyData['roadside_assistance']) && strtolower($warrantyData['roadside_assistance']) !== 'no' && strtolower($warrantyData['roadside_assistance']) !== 'false';
+                            }
+                        }
+                        $warrantyData['variant_id'] = $carId;
+                        IceWarrantyAndAssistance::create($warrantyData);
+                    }
+                }
+                break;
+            case 'Electric':
+                if (isset($firstVariant['electricFields']['warranty_services'])) {
+                    $warrantyData = array_filter($firstVariant['electricFields']['warranty_services'], function($value) {
+                        return $value !== null && $value !== '';
+                    });
+                    if (!empty($warrantyData)) {
+                        $warrantyData['car_id'] = $carId;
+                        ElectricWarrantyService::create($warrantyData);
+                    }
+                }
+                break;
+            case 'Hybrid':
+                if (isset($firstVariant['hybridFields']['warranty_services'])) {
+                    $warrantyData = array_filter($firstVariant['hybridFields']['warranty_services'], function($value) {
+                        return $value !== null && $value !== '';
+                    });
+                    if (!empty($warrantyData)) {
+                        $warrantyData['car_id'] = $carId;
+                        HybridWarrantyService::create($warrantyData);
+                    }
+                }
+                break;
+        }
+    }
 
     /**
      * Upload images for a car in chunks

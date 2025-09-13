@@ -10,7 +10,7 @@ class HybridWarrantyService extends Model
     use HasFactory;
 
     protected $fillable = [
-        'variant_id',
+        'car_id',
         'vehicle_warranty',
         'battery_warranty',
         'charging_system_warranty',
@@ -18,7 +18,7 @@ class HybridWarrantyService extends Model
 
     public function CarVarient()
     {
-        return $this->belongsTo(CarVarient::class, 'variant_id');
+        return $this->belongsTo(NewCars::class, 'car_id');
     }
 }
 
