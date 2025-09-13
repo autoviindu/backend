@@ -1438,7 +1438,7 @@ private function handleVariantColorImages($variantId, $request, $variantData, $b
                                 $warrantyData['roadside_assistance'] = !empty($warrantyData['roadside_assistance']) && strtolower($warrantyData['roadside_assistance']) !== 'no' && strtolower($warrantyData['roadside_assistance']) !== 'false';
                             }
                         }
-                        $warrantyData['variant_id'] = $carId;
+                        $warrantyData['car_id'] = $carId;
                         IceWarrantyAndAssistance::create($warrantyData);
                     }
                 }
