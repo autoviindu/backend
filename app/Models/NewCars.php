@@ -75,15 +75,15 @@ class NewCars extends Model
             ->where('is_primary', true);
     }
 
-    public function IceWarrantyAndAssistance()
+    public function iceWarrantyAndAssistance()
     {
         return $this->hasOne(IceWarrantyAndAssistance::class, 'car_id');
     }
-    public function HybridWarrantyService()
+    public function hybridWarrantyService()
     {
         return $this->hasOne(HybridWarrantyService::class, 'car_id');
     }
-    public function ElectricWarrantyService()
+    public function electricWarrantyService()
     {
         return $this->hasOne(ElectricWarrantyService::class, 'car_id');
     }

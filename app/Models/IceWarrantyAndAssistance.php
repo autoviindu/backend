@@ -10,13 +10,13 @@ class IceWarrantyAndAssistance extends Model
     use HasFactory;
 
     protected $fillable = [
-        'variant_id',
+        'car_id',
         'standard_vehicle_warranty',
         'roadside_assistance',
     ];
 
     public function car()
     {
-        return $this->belongsTo(NewCars::class, 'variant_id');
+        return $this->belongsTo(NewCars::class, 'car_id');
     }
 }
