@@ -39,7 +39,8 @@ class UsedCarController extends Controller
             ->with([
                 'bodyType:id,type',
                 'brandRelation:id,name',
-                'primaryPhoto:id,used_car_id,file_path,sort_order'
+                'primaryPhoto:id,used_car_id,file_path,sort_order',
+                'photos:id,used_car_id,file_path,sort_order,is_primary'
             ])->published();
 
         // Apply all filters using the filter service
@@ -76,7 +77,7 @@ class UsedCarController extends Controller
                 'deal_quality' => 'Fair Deal', // Default value
                 'age_in_years' => now()->year - $car->manufacture_year,
                 'is_featured' => false, // Column doesn't exist, default to false
-                'primary_image' => $car->primaryPhoto ? asset('storage/' . $car->primaryPhoto->file_path) : null,
+                'primary_image' => $this->getCarPrimaryImage($car),
             ];
         });
 
@@ -576,5 +577,24 @@ class UsedCarController extends Controller
         ]);
     }
 
+    /**
+     * Get primary image URL for a car with fallbacks
+     */
+    private function getCarPrimaryImage(UsedCars $car): ?string
+    {
+        // Try primary photo first
+        if ($car->primaryPhoto) {
+            return asset('storage/' . $car->primaryPhoto->file_path);
+        }
+        
+        // Fallback to first photo
+        if ($car->photos && $car->photos->isNotEmpty()) {
+            $firstPhoto = $car->photos->first();
+            return asset('storage/' . $firstPhoto->file_path);
+        }
+        
+        // Return null if no images
+        return null;
+    }
 
 }
