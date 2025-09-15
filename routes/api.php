@@ -150,6 +150,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/{id}/interior-images', [AdminUsedCarController::class, 'uploadInteriorImages']);
             Route::post('/{id}/set-cover-image', [AdminUsedCarController::class, 'setCoverImage']);
             Route::post('/{id}/inspection', [AdminUsedCarController::class, 'addInspection']);
+            Route::post('/{id}/accident-history', [AdminUsedCarController::class, 'updateAccidentHistory']);
         });
 
         // Brand admin routes (protected)

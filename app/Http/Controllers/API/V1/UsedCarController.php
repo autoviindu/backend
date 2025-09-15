@@ -50,22 +50,31 @@ class UsedCarController extends Controller
         $page = $request->get('page', 1);
         $cars = $query->paginate($perPage, ['*'], 'page', $page);
 
-        // Transform car data efficiently
+        // Transform car data efficiently with consistent structure
         $formattedCars = $cars->getCollection()->map(function ($car) {
             return [
                 'id' => $car->id,
                 'slug' => $car->slug,
-                'brand' => $car->brandRelation?->name ?? 'Unknown Brand',
+                'brand' => [
+                    'id' => $car->brandRelation?->id,
+                    'name' => $car->brandRelation?->name ?? 'Unknown Brand',
+                    'logo_path' => $car->brandRelation?->logo_path,
+                ],
                 'model' => $car->model,
                 'variant' => $car->variant,
                 'manufacture_year' => $car->manufacture_year,
                 'asking_price' => $car->asking_price,
-                'formatted_price' => number_format($car->asking_price),
+                'formatted_price' => 'NPR ' . number_format($car->asking_price),
+                'odometer_reading' => $car->odometer_reading,
                 'mileage' => $car->odometer_reading,
                 'fuel_type' => $car->fuel_type,
                 'transmission_type' => $car->transmission_type,
                 'registration_province' => $car->registration_province,
-                'body_type' => $car->bodyType?->type,
+                'body_type' => [
+                    'type' => $car->bodyType?->type ?? 'Unknown'
+                ],
+                'deal_quality' => 'Fair Deal', // Default value
+                'age_in_years' => now()->year - $car->manufacture_year,
                 'is_featured' => false, // Column doesn't exist, default to false
                 'primary_image' => $car->primaryPhoto ? asset('storage/' . $car->primaryPhoto->file_path) : null,
             ];
@@ -78,7 +87,17 @@ class UsedCarController extends Controller
         }
 
         $response = response()->json([
-            'cars' => $formattedCars->values(),
+            'success' => true,
+            'data' => $formattedCars->values(),
+            'cars' => $formattedCars->values(), // Backward compatibility
+            'pagination' => [
+                'current_page' => $cars->currentPage(),
+                'last_page' => $cars->lastPage(),
+                'per_page' => $cars->perPage(),
+                'total' => $cars->total(),
+                'from' => $cars->firstItem(),
+                'to' => $cars->lastItem(),
+            ],
             'total' => $cars->total(),
             'page' => $cars->currentPage(),
             'totalPages' => $cars->lastPage(),
@@ -129,15 +148,48 @@ class UsedCarController extends Controller
         // Use comprehensive transformer service
         $formattedCar = $this->transformerService->transformForDetails($car);
         
-        // Get similar cars
+        // Add missing fields for frontend compatibility
+        $formattedCar['deal_quality'] = $car->deal_quality ?? 'Fair Deal';
+        $formattedCar['age_in_years'] = $car->age_in_years ?? (now()->year - $car->manufacture_year);
+        $formattedCar['formatted_price'] = $car->formatted_price ?? 'NPR ' . number_format($car->asking_price);
+        $formattedCar['transmission'] = $car->transmission_type;
+        $formattedCar['transmission_type'] = $car->transmission_type;
+        $formattedCar['registration_number'] = $car->registration_number;
+        $formattedCar['accident_free'] = (bool) $car->accident_free;
+        $formattedCar['negotiable'] = (bool) ($car->negotiable ?? true);
+        $formattedCar['number_of_owners'] = $car->number_of_owners ?? 1;
+        $formattedCar['exterior_color'] = $car->exterior_color ?? 'Not specified';
+        
+        // Ensure media array is properly formatted for frontend
+        if ($car->media && $car->media->isNotEmpty()) {
+            $formattedCar['media'] = $car->media->map(function($media) {
+                return [
+                    'id' => $media->id,
+                    'media_type' => $media->media_type,
+                    'file_path' => $media->file_path,
+                    'title' => $media->title,
+                    'view_angle' => $media->view_angle,
+                    'is_primary' => $media->is_primary,
+                    'sort_order' => $media->sort_order,
+                    'full_url' => $media->full_url,
+                ];
+            })->toArray();
+        } else {
+            $formattedCar['media'] = [];
+        }
+        
+        // Ensure seller information is complete
+        if ($formattedCar['seller']) {
+            $formattedCar['seller']['display_name'] = $formattedCar['seller']['business_name'] ?: $formattedCar['seller']['primary_contact_person'];
+        }
+        
+        // Get similar cars and add to response
         $similarCars = $this->getSimilarCars($car);
+        $formattedCar['similar_cars'] = $similarCars;
 
         return response()->json([
             'success' => true,
-            'data' => [
-                'car' => $formattedCar,
-                'similarCars' => $similarCars
-            ]
+            'data' => $formattedCar
         ]);
     }
     
@@ -174,14 +226,26 @@ class UsedCarController extends Controller
                 ->map(fn($similarCar) => [
                     'id' => $similarCar->id,
                     'slug' => $similarCar->slug,
-                    'brand' => $similarCar->brandRelation?->name,
+                    'brand' => [
+                        'id' => $similarCar->brandRelation?->id,
+                        'name' => $similarCar->brandRelation?->name ?? 'Unknown Brand',
+                    ],
                     'model' => $similarCar->model,
                     'variant' => $similarCar->variant,
                     'manufacture_year' => $similarCar->manufacture_year,
                     'asking_price' => $similarCar->asking_price,
-                    'formatted_price' => number_format($similarCar->asking_price),
-                    'body_type' => $similarCar->bodyType?->type,
+                    'formatted_price' => 'NPR ' . number_format($similarCar->asking_price),
+                    'body_type' => [
+                        'type' => $similarCar->bodyType?->type ?? 'Unknown'
+                    ],
                     'fuel_type' => $similarCar->fuel_type,
+                    'transmission_type' => $similarCar->transmission_type,
+                    'media' => $similarCar->primaryPhoto ? [[
+                        'id' => $similarCar->primaryPhoto->id,
+                        'media_type' => 'photo',
+                        'file_path' => $similarCar->primaryPhoto->file_path,
+                        'is_primary' => true,
+                    ]] : [],
                     'primary_image' => $similarCar->primaryPhoto ? 
                         asset('storage/' . $similarCar->primaryPhoto->file_path) : null,
                 ])

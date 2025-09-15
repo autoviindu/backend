@@ -38,14 +38,16 @@ class UsedCarController extends Controller
             // Optimized query with correct fields
             $query = UsedCars::select([
                 'id', 'model', 'variant', 'manufacture_year', 'asking_price', 'odometer_reading',
-                'status', 'brand_id', 'body_type_id', 'created_at', 'updated_at'
+                'status', 'brand_id', 'body_type_id', 'created_at', 'updated_at', 'slug',
+                'registration_number', 'fuel_type', 'transmission_type', 'exterior_color',
+                'number_of_owners', 'accident_free'
             ])->with([
-                'brandRelation:id,name,logo_path',
-                'bodyType:id,type',
+                'brand:id,name,logo_path',
+                'bodyType:id,type', 
                 'primaryPhoto:id,used_car_id,file_path,media_type',
-                'seller:id,primary_contact_person,primary_phone,seller_type',
-                'latestInspection:id,used_car_id,overall_condition,inspection_date',
-                'activeWarranty:id,used_car_id,warranty_type,warranty_duration_months'
+                'seller:id,primary_contact_person,primary_phone,seller_type,city,state_province,verified_seller,average_rating,display_name',
+                'latestInspection:id,used_car_id,overall_condition,inspection_date,condition_grade',
+                'activeWarranty:id,used_car_id,warranty_type,warranty_duration_months,warranty_status,remaining_days'
             ]);
 
             // Apply filters
@@ -99,6 +101,14 @@ class UsedCarController extends Controller
         try {
             // Create main car record
             $carData = $this->prepareCarData($request);
+            
+            // Log the accident history data for debugging
+            \Log::info('Creating car with accident history', [
+                'accident_history_input' => $request->input('accident_history'),
+                'accident_free' => $request->boolean('accident_free'),
+                'prepared_accident_history' => $carData['accident_history'] ?? null
+            ]);
+            
             $car = UsedCars::create($carData);
 
             // Create related records with error handling
@@ -141,7 +151,7 @@ class UsedCarController extends Controller
     public function show($id): JsonResponse
     {
         $car = UsedCars::with([
-            'brand',
+            'brandRelation',
             'bodyType',
             'features',
             'inspections' => function($query) {
@@ -157,8 +167,27 @@ class UsedCarController extends Controller
             'warranties'
         ])->findOrFail($id);
 
-        // Format media for frontend consumption
+        // Format car data for admin panel with proper structure
         $formattedCar = $car->toArray();
+        
+        // Ensure brand structure is consistent
+        $formattedCar['brand'] = $car->brandRelation ? [
+            'id' => $car->brandRelation->id,
+            'name' => $car->brandRelation->name,
+            'logo_path' => $car->brandRelation->logo_path,
+        ] : [
+            'name' => 'Unknown Brand'
+        ];
+        
+        // Ensure JSON fields are properly formatted for frontend
+        $formattedCar['accident_history'] = $car->accident_history;
+        $formattedCar['service_history'] = $car->service_history;
+        $formattedCar['finance_partners'] = $car->finance_partners;
+        
+        // Add computed fields for consistency
+        $formattedCar['deal_quality'] = $car->deal_quality ?? 'Fair Deal';
+        $formattedCar['age_in_years'] = now()->year - $car->manufacture_year;
+        $formattedCar['formatted_price'] = 'NPR ' . number_format($car->asking_price);
         
         // Group media by type for easier frontend handling
         if ($car->media) {
@@ -221,6 +250,14 @@ class UsedCarController extends Controller
             // Update main car record
             $carData = $this->prepareCarData($request);
             $car->update($carData);
+            
+            // Log the accident history data for debugging
+            \Log::info('Updating car accident history', [
+                'car_id' => $car->id,
+                'accident_history_input' => $request->input('accident_history'),
+                'accident_free' => $request->boolean('accident_free'),
+                'prepared_accident_history' => $carData['accident_history'] ?? null
+            ]);
 
             // Update related records
             $this->updateFeatures($car, $request);
@@ -557,6 +594,44 @@ class UsedCarController extends Controller
     }
 
     /**
+     * POST /admin/used-cars/{id}/accident-history
+     * Update accident history for a used car
+     */
+    public function updateAccidentHistory(Request $request, $id): JsonResponse
+    {
+        $car = UsedCars::findOrFail($id);
+
+        $validator = Validator::make($request->all(), [
+            'accident_history' => 'nullable',
+            'accident_free' => 'required|boolean',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'errors' => $validator->errors()
+            ], 422);
+        }
+
+        $accidentHistory = $this->prepareAccidentHistory($request);
+        
+        $car->update([
+            'accident_history' => $accidentHistory,
+            'accident_free' => $request->boolean('accident_free')
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Accident history updated successfully',
+            'data' => [
+                'car_id' => $car->id,
+                'accident_free' => $car->accident_free,
+                'accident_history' => $car->fresh()->accident_history
+            ]
+        ]);
+    }
+
+    /**
      * POST /admin/used-cars/{id}/inspection
      * Add inspection report
      */
@@ -742,6 +817,19 @@ class UsedCarController extends Controller
             'number_of_owners' => 'required|integer|min:1|max:10',
             'asking_price' => 'required|numeric|min:0',
             
+            // Vehicle history
+            'accident_history' => 'nullable',
+            'accidentHistory' => 'nullable',
+            'accident_details' => 'nullable',
+            'accidents' => 'nullable',
+            'service_history' => 'nullable',
+            'accident_free' => 'nullable|boolean',
+            'flood_damaged' => 'nullable|boolean',
+            'fire_damaged' => 'nullable|boolean',
+            
+            // Financing
+            'finance_partners' => 'nullable|json',
+            
             // Seller information
             'seller.seller_type' => 'required|in:Individual,Dealer,Showroom,Franchise,Multi-Brand',
             'seller.primary_contact_person' => 'required|string|max:255',
@@ -813,7 +901,7 @@ class UsedCarController extends Controller
             'booking_amount' => $request->booking_amount,
             'payment_mode' => $request->payment_mode ?? 'Both',
             'loan_available' => $request->boolean('loan_available'),
-            'finance_partners' => $request->finance_partners,
+            'finance_partners' => $this->prepareJsonField($request->finance_partners),
             'loan_amount' => $request->loan_amount,
             'emi_starts_from' => $request->emi_starts_from,
             'loan_tenure_max' => $request->loan_tenure_max,
@@ -824,8 +912,8 @@ class UsedCarController extends Controller
             'accident_free' => $request->boolean('accident_free', true),
             'flood_damaged' => $request->boolean('flood_damaged', false),
             'fire_damaged' => $request->boolean('fire_damaged', false),
-            'service_history' => $request->service_history,
-            'accident_history' => $request->accident_history,
+            'service_history' => $this->prepareJsonField($request->service_history),
+            'accident_history' => $this->prepareAccidentHistory($request),
             'vehicle_history_report' => $request->vehicle_history_report,
             'history_report_url' => $request->history_report_url,
             'last_service_date' => $request->last_service_date,
@@ -847,11 +935,57 @@ class UsedCarController extends Controller
     private function createFeatures(UsedCars $car, Request $request)
     {
         if ($request->has('features')) {
+            $featuresData = $request->input('features', []);
+            
+            // Ensure all feature categories exist for frontend compatibility
+            $featuresData['safety_features'] = $this->parseFeatureArray($featuresData['airbags'] ?? []) + 
+                                              $this->parseFeatureArray($featuresData['active_safety'] ?? []) + 
+                                              $this->parseFeatureArray($featuresData['adas_features'] ?? []);
+            
+            $featuresData['comfort_features'] = $this->parseFeatureArray($featuresData['ac_features'] ?? []) + 
+                                               $this->parseFeatureArray($featuresData['seating_features'] ?? []);
+            
+            $featuresData['technology_features'] = $this->parseFeatureArray($featuresData['infotainment_system'] ?? []) + 
+                                                  $this->parseFeatureArray($featuresData['connectivity'] ?? []) + 
+                                                  $this->parseFeatureArray($featuresData['navigation_system'] ?? []);
+            
+            $featuresData['exterior_features'] = $this->parseFeatureArray($featuresData['exterior_features'] ?? []);
+            $featuresData['interior_features'] = $this->parseFeatureArray($featuresData['interior_features'] ?? []);
+            
+            $featuresData['performance_features'] = [];
+            if (!empty($featuresData['fuel_efficiency_city'])) {
+                $featuresData['performance_features'][] = "City: {$featuresData['fuel_efficiency_city']} km/l";
+            }
+            if (!empty($featuresData['fuel_efficiency_highway'])) {
+                $featuresData['performance_features'][] = "Highway: {$featuresData['fuel_efficiency_highway']} km/l";
+            }
+            
             UsedCarFeature::create([
                 'used_car_id' => $car->id,
-                ...$request->input('features', [])
+                ...$featuresData
             ]);
         }
+    }
+    
+    /**
+     * Parse feature array from various input formats
+     */
+    private function parseFeatureArray($features): array
+    {
+        if (is_array($features)) {
+            return array_filter($features);
+        }
+        
+        if (is_string($features)) {
+            $decoded = json_decode($features, true);
+            if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+                return array_filter($decoded);
+            }
+            // If not JSON, split by comma
+            return array_filter(array_map('trim', explode(',', $features)));
+        }
+        
+        return [];
     }
 
     private function createSeller(UsedCars $car, Request $request)
@@ -859,7 +993,7 @@ class UsedCarController extends Controller
         if ($request->has('seller')) {
             $sellerData = $request->input('seller', []);
             
-            // Set required defaults
+            // Set required defaults for all seller types
             $sellerData['business_address'] = $sellerData['business_address'] ?? 'Address not provided';
             $sellerData['email'] = $sellerData['email'] ?? 'seller@example.com';
             $sellerData['country'] = $sellerData['country'] ?? 'Nepal';
@@ -868,6 +1002,21 @@ class UsedCarController extends Controller
             $sellerData['total_reviews'] = $sellerData['total_reviews'] ?? 0;
             $sellerData['showroom_visit_available'] = $sellerData['showroom_visit_available'] ?? true;
             $sellerData['home_test_drive_available'] = $sellerData['home_test_drive_available'] ?? false;
+            $sellerData['delivery_available'] = $sellerData['delivery_available'] ?? false;
+            $sellerData['delivery_charges'] = $sellerData['delivery_charges'] ?? null;
+            $sellerData['delivery_radius_km'] = $sellerData['delivery_radius_km'] ?? null;
+            $sellerData['years_in_business'] = $sellerData['years_in_business'] ?? null;
+            $sellerData['total_inventory'] = $sellerData['total_inventory'] ?? null;
+            $sellerData['specializations'] = $sellerData['specializations'] ?? null;
+            $sellerData['website'] = $sellerData['website'] ?? null;
+            $sellerData['whatsapp_number'] = $sellerData['whatsapp_number'] ?? null;
+            $sellerData['secondary_phone'] = $sellerData['secondary_phone'] ?? null;
+            $sellerData['postal_code'] = $sellerData['postal_code'] ?? null;
+            $sellerData['latitude'] = $sellerData['latitude'] ?? null;
+            $sellerData['longitude'] = $sellerData['longitude'] ?? null;
+            
+            // Create display_name for frontend
+            $sellerData['display_name'] = $sellerData['business_name'] ?: $sellerData['primary_contact_person'];
             
             UsedCarSeller::create([
                 'used_car_id' => $car->id,
@@ -905,9 +1054,34 @@ class UsedCarController extends Controller
     private function updateFeatures(UsedCars $car, Request $request)
     {
         if ($request->has('features')) {
+            $featuresData = $request->input('features', []);
+            
+            // Ensure all feature categories exist for frontend compatibility
+            $featuresData['safety_features'] = $this->parseFeatureArray($featuresData['airbags'] ?? []) + 
+                                              $this->parseFeatureArray($featuresData['active_safety'] ?? []) + 
+                                              $this->parseFeatureArray($featuresData['adas_features'] ?? []);
+            
+            $featuresData['comfort_features'] = $this->parseFeatureArray($featuresData['ac_features'] ?? []) + 
+                                               $this->parseFeatureArray($featuresData['seating_features'] ?? []);
+            
+            $featuresData['technology_features'] = $this->parseFeatureArray($featuresData['infotainment_system'] ?? []) + 
+                                                  $this->parseFeatureArray($featuresData['connectivity'] ?? []) + 
+                                                  $this->parseFeatureArray($featuresData['navigation_system'] ?? []);
+            
+            $featuresData['exterior_features'] = $this->parseFeatureArray($featuresData['exterior_features'] ?? []);
+            $featuresData['interior_features'] = $this->parseFeatureArray($featuresData['interior_features'] ?? []);
+            
+            $featuresData['performance_features'] = [];
+            if (!empty($featuresData['fuel_efficiency_city'])) {
+                $featuresData['performance_features'][] = "City: {$featuresData['fuel_efficiency_city']} km/l";
+            }
+            if (!empty($featuresData['fuel_efficiency_highway'])) {
+                $featuresData['performance_features'][] = "Highway: {$featuresData['fuel_efficiency_highway']} km/l";
+            }
+            
             $car->features()->updateOrCreate(
                 ['used_car_id' => $car->id],
-                $request->input('features', [])
+                $featuresData
             );
         }
     }
@@ -927,6 +1101,28 @@ class UsedCarController extends Controller
             if (empty($sellerData['email'])) {
                 $sellerData['email'] = 'seller@example.com';
             }
+            
+            // Ensure all frontend-expected fields are present
+            $sellerData['delivery_available'] = $sellerData['delivery_available'] ?? false;
+            $sellerData['delivery_charges'] = $sellerData['delivery_charges'] ?? null;
+            $sellerData['delivery_radius_km'] = $sellerData['delivery_radius_km'] ?? null;
+            $sellerData['years_in_business'] = $sellerData['years_in_business'] ?? null;
+            $sellerData['total_inventory'] = $sellerData['total_inventory'] ?? null;
+            $sellerData['specializations'] = $sellerData['specializations'] ?? null;
+            $sellerData['website'] = $sellerData['website'] ?? null;
+            $sellerData['whatsapp_number'] = $sellerData['whatsapp_number'] ?? null;
+            $sellerData['secondary_phone'] = $sellerData['secondary_phone'] ?? null;
+            $sellerData['postal_code'] = $sellerData['postal_code'] ?? null;
+            $sellerData['latitude'] = $sellerData['latitude'] ?? null;
+            $sellerData['longitude'] = $sellerData['longitude'] ?? null;
+            $sellerData['verified_seller'] = $sellerData['verified_seller'] ?? false;
+            $sellerData['average_rating'] = $sellerData['average_rating'] ?? 0;
+            $sellerData['total_reviews'] = $sellerData['total_reviews'] ?? 0;
+            $sellerData['showroom_visit_available'] = $sellerData['showroom_visit_available'] ?? true;
+            $sellerData['home_test_drive_available'] = $sellerData['home_test_drive_available'] ?? false;
+            
+            // Update display_name for frontend
+            $sellerData['display_name'] = $sellerData['business_name'] ?: $sellerData['primary_contact_person'];
             
             $car->seller()->updateOrCreate(
                 ['used_car_id' => $car->id],
@@ -1041,6 +1237,81 @@ class UsedCarController extends Controller
         // Default progression for generic uploads
         $defaultProgression = ['front', 'rear', 'side_left', 'side_right', 'interior', 'dashboard', 'engine', 'other'];
         return $defaultProgression[$index % count($defaultProgression)];
+    }
+
+    /**
+     * Prepare JSON field data for database storage
+     */
+    private function prepareJsonField($data)
+    {
+        if (is_null($data) || $data === '' || $data === 'null') {
+            return null;
+        }
+        
+        if (is_string($data)) {
+            // Handle empty strings and whitespace
+            $trimmed = trim($data);
+            if (empty($trimmed)) {
+                return null;
+            }
+            
+            // Try to decode if it's already JSON string
+            $decoded = json_decode($trimmed, true);
+            if (json_last_error() === JSON_ERROR_NONE) {
+                return $decoded;
+            }
+            
+            // If not valid JSON, create structured data
+            return [
+                'description' => $trimmed,
+                'created_at' => now()->toISOString()
+            ];
+        }
+        
+        if (is_array($data)) {
+            // Ensure array is not empty
+            return !empty($data) ? $data : null;
+        }
+        
+        // For other types, convert to structured format
+        return [
+            'description' => (string) $data,
+            'created_at' => now()->toISOString()
+        ];
+    }
+
+    /**
+     * Prepare accident history data specifically
+     */
+    private function prepareAccidentHistory(Request $request)
+    {
+        // Check multiple possible field names for accident history
+        $accidentData = $request->input('accident_history') 
+                     ?? $request->input('accidentHistory') 
+                     ?? $request->input('accident_details')
+                     ?? $request->input('accidents');
+        
+        // If no direct accident history, check if accident_free is false and create default entry
+        if (!$accidentData && $request->boolean('accident_free') === false) {
+            return [
+                [
+                    'type' => 'unknown',
+                    'description' => 'Vehicle has accident history - details to be updated',
+                    'date' => null,
+                    'severity' => 'unknown',
+                    'repaired' => true,
+                    'created_at' => now()->toISOString()
+                ]
+            ];
+        }
+        
+        // If accident_free is true, return null (no accidents)
+        if ($request->boolean('accident_free') === true) {
+            return null;
+        }
+        
+        // Process the accident data
+        return $this->prepareJsonField($accidentData);
     }
 
     private function applyFilters($query, Request $request)

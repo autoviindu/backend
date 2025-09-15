@@ -119,7 +119,9 @@ class UsedCarTransformerService
                 'id' => $car->brandRelation->id,
                 'name' => $car->brandRelation->name,
                 'logo_path' => $car->brandRelation->logo_path,
-            ] : (is_string($car->brand) ? $car->brand : 'Unknown Brand'),
+            ] : [
+                'name' => is_string($car->brand) ? $car->brand : 'Unknown Brand'
+            ],
             'brand_id' => $car->brand_id,
             'model' => $car->model,
             'variant' => $car->variant,
@@ -139,7 +141,7 @@ class UsedCarTransformerService
                 'name' => $car->brandRelation->name,
                 'description' => $car->brandRelation->description,
                 'country' => $car->brandRelation->country_of_origin,
-                'logo_url' => $car->brandRelation->logo_url,
+                'logo_url' => $car->brandRelation->logo_url ?? ($car->brandRelation->logo_path ? asset('storage/' . $car->brandRelation->logo_path) : null),
             ] : null,
             
             // Engine & Performance
@@ -225,37 +227,59 @@ class UsedCarTransformerService
             'documents' => $car->documents,
             'brochure_url' => $car->brochure_url,
             
-            // Seller Information (from relationship)
+            // Seller Information (from relationship) - Complete structure
             'seller' => $car->seller ? [
                 'seller_type' => $car->seller->seller_type,
                 'business_name' => $car->seller->business_name,
+                'display_name' => $car->seller->business_name ?: $car->seller->primary_contact_person,
                 'primary_contact_person' => $car->seller->primary_contact_person,
                 'primary_phone' => $car->seller->primary_phone,
+                'secondary_phone' => $car->seller->secondary_phone,
                 'email' => $car->seller->email,
+                'website' => $car->seller->website,
+                'whatsapp_number' => $car->seller->whatsapp_number,
                 'city' => $car->seller->city,
                 'state_province' => $car->seller->state_province,
-                'verified_seller' => $car->seller->verified_seller,
-                'average_rating' => $car->seller->average_rating,
-                'total_reviews' => $car->seller->total_reviews,
-                'showroom_visit_available' => $car->seller->showroom_visit_available,
-                'home_test_drive_available' => $car->seller->home_test_drive_available,
+                'postal_code' => $car->seller->postal_code,
+                'country' => $car->seller->country ?? 'Nepal',
+                'business_address' => $car->seller->business_address,
+                'verified_seller' => (bool) $car->seller->verified_seller,
+                'average_rating' => (float) ($car->seller->average_rating ?? 0),
+                'total_reviews' => (int) ($car->seller->total_reviews ?? 0),
+                'years_in_business' => $car->seller->years_in_business ?? null,
+                'total_inventory' => $car->seller->total_inventory ?? null,
+                'specializations' => $car->seller->specializations ?? null,
+                'showroom_visit_available' => (bool) ($car->seller->showroom_visit_available ?? true),
+                'home_test_drive_available' => (bool) ($car->seller->home_test_drive_available ?? false),
+                'delivery_available' => (bool) ($car->seller->delivery_available ?? false),
+                'delivery_charges' => $car->seller->delivery_charges ?? null,
+                'delivery_radius_km' => $car->seller->delivery_radius_km ?? null,
                 'latitude' => $car->seller->latitude,
                 'longitude' => $car->seller->longitude,
             ] : null,
             
-            // Features (from relationship)
-            'features' => $car->features ? [
-                'safety_features' => $car->features->airbags,
-                'active_safety' => $car->features->active_safety,
-                'adas_features' => $car->features->adas_features,
-                'ac_features' => $car->features->ac_features,
-                'seating_features' => $car->features->seating_features,
-                'interior_features' => $car->features->interior_features,
-                'exterior_features' => $car->features->exterior_features,
-                'infotainment_system' => $car->features->infotainment_system,
-                'connectivity' => $car->features->connectivity,
-                'fuel_efficiency_city' => $car->features->fuel_efficiency_city,
-                'fuel_efficiency_highway' => $car->features->fuel_efficiency_highway,
+            // Features (from relationship) - Complete structure matching frontend expectations
+            'features' => $this->getComprehensiveFeatures($car),
+            
+            // Inspection Information - Complete structure
+            'latest_inspection' => $car->latestInspection ? [
+                'overall_condition' => (int) $car->latestInspection->overall_condition,
+                'condition_grade' => $car->latestInspection->condition_grade ?? $this->getConditionGrade($car),
+                'inspection_date' => $car->latestInspection->inspection_date,
+                'inspection_report' => $car->latestInspection->inspection_report,
+                'inspector_name' => $car->latestInspection->inspector_name,
+                'inspection_type' => $car->latestInspection->inspection_type,
+            ] : null,
+            
+            // Warranty Information - Complete structure  
+            'active_warranty' => $car->activeWarranty ? [
+                'warranty_type' => $car->activeWarranty->warranty_type,
+                'warranty_status' => $car->activeWarranty->warranty_status ?? 'Active',
+                'warranty_provider' => $car->activeWarranty->warranty_provider,
+                'warranty_end_date' => $car->activeWarranty->warranty_end_date,
+                'remaining_days' => $car->activeWarranty->warranty_end_date ? 
+                    now()->diffInDays($car->activeWarranty->warranty_end_date, false) : null,
+                'warranty_duration_months' => $car->activeWarranty->warranty_duration_months,
             ] : null,
             
             // Additional Information
@@ -276,6 +300,9 @@ class UsedCarTransformerService
             'is_published' => $car->is_published,
             'seo_url' => $this->generateSeoUrl($car),
             'posted_ago' => $car->created_at->diffForHumans(),
+            
+            // Similar cars (will be added by controller)
+            'similar_cars' => [],
         ];
     }
 
@@ -835,4 +862,80 @@ class UsedCarTransformerService
         return max($marketPrice, $basePrice * 0.2); // Minimum 20% of original value
     }
 
+    /**
+     * Parse feature array from JSON or string format
+     */
+    private function parseFeatureArray($features): array
+    {
+        if (is_array($features)) {
+            return $features;
+        }
+        
+        if (is_string($features)) {
+            $decoded = json_decode($features, true);
+            if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+                return $decoded;
+            }
+            // If not JSON, split by comma or newline
+            return array_filter(array_map('trim', preg_split('/[,\n]/', $features)));
+        }
+        
+        return [];
+    }
+
+    /**
+     * Get comprehensive feature structure for frontend
+     */
+    private function getComprehensiveFeatures($car): ?array
+    {
+        if (!$car->features) {
+            return [
+                'safety_features' => [],
+                'comfort_features' => [],
+                'technology_features' => [],
+                'exterior_features' => [],
+                'interior_features' => [],
+                'performance_features' => []
+            ];
+        }
+
+        $features = $car->features;
+        
+        // Check if features are already in the expected format
+        if (isset($features->safety_features)) {
+            return [
+                'safety_features' => $this->parseFeatureArray($features->safety_features ?? []),
+                'comfort_features' => $this->parseFeatureArray($features->comfort_features ?? []),
+                'technology_features' => $this->parseFeatureArray($features->technology_features ?? []),
+                'exterior_features' => $this->parseFeatureArray($features->exterior_features ?? []),
+                'interior_features' => $this->parseFeatureArray($features->interior_features ?? []),
+                'performance_features' => $this->parseFeatureArray($features->performance_features ?? [])
+            ];
+        }
+        
+        // Legacy format - convert to new structure
+        return [
+            'safety_features' => array_merge(
+                $this->parseFeatureArray($features->airbags ?? []),
+                $this->parseFeatureArray($features->active_safety ?? []),
+                $this->parseFeatureArray($features->adas_features ?? [])
+            ),
+            'comfort_features' => array_merge(
+                $this->parseFeatureArray($features->ac_features ?? []),
+                $this->parseFeatureArray($features->seating_features ?? [])
+            ),
+            'technology_features' => array_merge(
+                $this->parseFeatureArray($features->infotainment_system ?? []),
+                $this->parseFeatureArray($features->connectivity ?? []),
+                $this->parseFeatureArray($features->navigation_system ?? [])
+            ),
+            'exterior_features' => $this->parseFeatureArray($features->exterior_features ?? []),
+            'interior_features' => $this->parseFeatureArray($features->interior_features ?? []),
+            'performance_features' => array_merge(
+                $this->parseFeatureArray($features->adas_features ?? []),
+                $features->fuel_efficiency_city ? ["City: {$features->fuel_efficiency_city} km/l"] : [],
+                $features->fuel_efficiency_highway ? ["Highway: {$features->fuel_efficiency_highway} km/l"] : []
+            )
+        ];
+    }
 }
