@@ -99,26 +99,22 @@ class UsedCarController extends Controller
 
     public function show($slug): JsonResponse
     {
-        // Use caching for frequently viewed cars
-        $cacheKey = "used_car_detail_{$slug}_v2";
-        
-        $car = Cache::remember($cacheKey, 1800, function () use ($slug) {
-            return UsedCars::with([
-                'bodyType:id,type',
-                'brandRelation:id,name,logo_path',
-                'photos' => fn($query) => $query->orderBy('sort_order'),
-                'media' => fn($query) => $query->where('media_type', 'photo')->orderBy('sort_order'),
-                // 'seller:id,name,type,phone,email,address', // Disabled due to schema mismatch
-                'latestInspection',
-                'activeWarranty',
-                'features',
-                'warranties',
-                'inspections'
-            ])
-            ->where('slug', $slug)
-            ->published()
-            ->first();
-        });
+        // Load car with all comprehensive relationships
+        $car = UsedCars::with([
+            'bodyType:id,type,icon',
+            'brandRelation:id,name,logo_path,description,country_of_origin',
+            'photos' => fn($query) => $query->orderBy('sort_order'),
+            'media' => fn($query) => $query->orderBy('sort_order'),
+            'seller',
+            'latestInspection',
+            'activeWarranty',
+            'features',
+            'warranties',
+            'inspections'
+        ])
+        ->where('slug', $slug)
+        ->published()
+        ->first();
 
         if (!$car) {
             return response()->json([
@@ -127,49 +123,11 @@ class UsedCarController extends Controller
             ], 404);
         }
 
-        // Increment view count (outside cache)
+        // Increment view count
         $car->incrementViewCount();
 
-        // Transform car data efficiently
-        $formattedCar = [
-            'id' => $car->id,
-            'slug' => $car->slug,
-            'brand' => $car->brandRelation?->name ?? 'Unknown Brand',
-            'model' => $car->model,
-            'variant' => $car->variant,
-            'manufacture_year' => $car->manufacture_year,
-            'asking_price' => $car->asking_price,
-            'formatted_price' => number_format($car->asking_price),
-            'mileage' => $car->odometer_reading,
-            'fuel_type' => $car->fuel_type,
-            'transmission_type' => $car->transmission_type,
-            'registration_province' => $car->registration_province,
-            'body_type' => $car->bodyType?->type,
-            'description' => $car->description,
-            'is_featured' => false, // Column doesn't exist, default to false
-            'photos' => $car->photos->map(fn($photo) => [
-                'id' => $photo->id,
-                'url' => asset('storage/' . $photo->file_path),
-                'sort_order' => $photo->sort_order
-            ]),
-            // 'seller' => [
-            //     'name' => $car->seller?->name,
-            //     'type' => $car->seller?->type,
-            //     'phone' => $car->seller?->phone,
-            //     'email' => $car->seller?->email,
-            // ], // Disabled due to schema mismatch
-            'inspection' => $car->latestInspection ? [
-                'date' => $car->latestInspection->inspection_date,
-                'score' => $car->latestInspection->overall_score,
-                'status' => $car->latestInspection->status,
-            ] : null,
-            'warranty' => $car->activeWarranty ? [
-                'type' => $car->activeWarranty->warranty_type,
-                'duration' => $car->activeWarranty->duration_months,
-                'provider' => $car->activeWarranty->provider_name,
-            ] : null,
-            'published_at' => $car->published_at,
-        ];
+        // Use comprehensive transformer service
+        $formattedCar = $this->transformerService->transformForDetails($car);
         
         // Get similar cars
         $similarCars = $this->getSimilarCars($car);

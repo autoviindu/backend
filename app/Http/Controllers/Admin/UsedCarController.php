@@ -35,17 +35,17 @@ class UsedCarController extends Controller
         ])));
         
         return Cache::remember($cacheKey, 600, function () use ($request) {
-            // Optimized query with selective fields
+            // Optimized query with correct fields
             $query = UsedCars::select([
-                'id', 'title', 'make', 'model', 'year', 'price', 'mileage', 'condition',
-                'status', 'brand_id', 'body_type_id', 'seller_id', 'created_at', 'updated_at'
+                'id', 'model', 'variant', 'manufacture_year', 'asking_price', 'odometer_reading',
+                'status', 'brand_id', 'body_type_id', 'created_at', 'updated_at'
             ])->with([
-                'brand:id,name,logo_path',
+                'brandRelation:id,name,logo_path',
                 'bodyType:id,type',
-                'primaryPhoto:id,usedcar_id,media_url,media_type',
-                'seller:id,name,phone,seller_type',
-                'latestInspection:id,usedcar_id,overall_condition,inspection_date',
-                'activeWarranty:id,usedcar_id,warranty_type,duration_months,coverage_details'
+                'primaryPhoto:id,used_car_id,file_path,media_type',
+                'seller:id,primary_contact_person,primary_phone,seller_type',
+                'latestInspection:id,used_car_id,overall_condition,inspection_date',
+                'activeWarranty:id,used_car_id,warranty_type,warranty_duration_months'
             ]);
 
             // Apply filters
@@ -55,7 +55,7 @@ class UsedCarController extends Controller
             $sortBy = $request->get('sort_by', 'created_at');
             $sortOrder = $request->get('sort_order', 'desc');
             
-            $allowedSortFields = ['created_at', 'updated_at', 'price', 'year', 'mileage', 'title'];
+            $allowedSortFields = ['created_at', 'updated_at', 'asking_price', 'manufacture_year', 'odometer_reading', 'model'];
             if (in_array($sortBy, $allowedSortFields)) {
                 $query->orderBy($sortBy, $sortOrder);
             } else {
@@ -774,11 +774,14 @@ class UsedCarController extends Controller
             $counter++;
         }
 
-        return [
+        return array_filter([
             'brand_id' => $request->brand_id,
             'model' => $request->model,
             'variant' => $request->variant,
+            'trim_level' => $request->trim_level,
             'slug' => $slug,
+            'vin' => $request->vin,
+            'stock_number' => $request->stock_number,
             'manufacture_year' => $request->manufacture_year,
             'registration_year' => $request->registration_year,
             'registration_province' => $request->registration_province,
@@ -788,18 +791,57 @@ class UsedCarController extends Controller
             'body_type_id' => $request->body_type_id,
             'fuel_type' => $request->fuel_type,
             'transmission_type' => $request->transmission_type,
+            'transmission_details' => $request->transmission_details,
             'drivetrain' => $request->drivetrain,
+            'engine_displacement' => $request->engine_displacement,
+            'engine_power_hp' => $request->engine_power_hp,
+            'engine_torque_nm' => $request->engine_torque_nm,
+            'engine_code' => $request->engine_code,
             'odometer_reading' => $request->odometer_reading,
+            'odometer_unit' => $request->odometer_unit ?? 'km',
+            'odometer_verified' => $request->boolean('odometer_verified'),
             'number_of_owners' => $request->number_of_owners,
+            'ownership_type' => $request->ownership_type ?? 'Individual',
             'asking_price' => $request->asking_price,
+            'market_value' => $request->market_value,
+            'trade_in_value' => $request->trade_in_value,
+            'retail_value' => $request->retail_value,
+            'price_rating' => $request->price_rating,
+            'depreciation_rate' => $request->depreciation_rate,
             'negotiable' => $request->boolean('negotiable', true),
+            'minimum_acceptable_price' => $request->minimum_acceptable_price,
+            'booking_amount' => $request->booking_amount,
+            'payment_mode' => $request->payment_mode ?? 'Both',
+            'loan_available' => $request->boolean('loan_available'),
+            'finance_partners' => $request->finance_partners,
+            'loan_amount' => $request->loan_amount,
+            'emi_starts_from' => $request->emi_starts_from,
+            'loan_tenure_max' => $request->loan_tenure_max,
+            'interest_rate_from' => $request->interest_rate_from,
+            'exchange_offer' => $request->boolean('exchange_offer'),
+            'exchange_details' => $request->exchange_details,
+            'exchange_bonus' => $request->exchange_bonus,
             'accident_free' => $request->boolean('accident_free', true),
+            'flood_damaged' => $request->boolean('flood_damaged', false),
+            'fire_damaged' => $request->boolean('fire_damaged', false),
             'service_history' => $request->service_history,
             'accident_history' => $request->accident_history,
-            'finance_partners' => $request->finance_partners,
-            'loan_available' => $request->boolean('loan_available'),
-            'exchange_offer' => $request->boolean('exchange_offer'),
-        ];
+            'vehicle_history_report' => $request->vehicle_history_report,
+            'history_report_url' => $request->history_report_url,
+            'last_service_date' => $request->last_service_date,
+            'service_intervals_followed' => $request->service_intervals_followed,
+            'insurance_validity' => $request->insurance_validity,
+            'insurance_company' => $request->insurance_company,
+            'insurance_type' => $request->insurance_type,
+            'road_tax_validity' => $request->road_tax_validity,
+            'fitness_certificate_validity' => $request->fitness_certificate_validity,
+            'pollution_certificate_validity' => $request->pollution_certificate_validity,
+            'billbook_available' => $request->boolean('billbook_available'),
+            'noc_available' => $request->boolean('noc_available'),
+            'original_key_available' => $request->boolean('original_key_available', true),
+            'keys_count' => $request->keys_count ?? 2,
+            'status' => $request->status ?? 'active',
+        ], function($value) { return $value !== null; });
     }
 
     private function createFeatures(UsedCars $car, Request $request)
@@ -817,16 +859,15 @@ class UsedCarController extends Controller
         if ($request->has('seller')) {
             $sellerData = $request->input('seller', []);
             
-            // For Individual sellers, set default values for required fields if not provided
-            if (($sellerData['seller_type'] ?? '') === 'Individual') {
-                $sellerData['business_address'] = $sellerData['business_address'] ?? 'N/A - Individual Seller';
-                $sellerData['email'] = $sellerData['email'] ?: 'individual@example.com';
-            }
-            
-            // Ensure email is not empty for any seller type
-            if (empty($sellerData['email'])) {
-                $sellerData['email'] = 'seller@example.com';
-            }
+            // Set required defaults
+            $sellerData['business_address'] = $sellerData['business_address'] ?? 'Address not provided';
+            $sellerData['email'] = $sellerData['email'] ?? 'seller@example.com';
+            $sellerData['country'] = $sellerData['country'] ?? 'Nepal';
+            $sellerData['verified_seller'] = $sellerData['verified_seller'] ?? false;
+            $sellerData['average_rating'] = $sellerData['average_rating'] ?? 0;
+            $sellerData['total_reviews'] = $sellerData['total_reviews'] ?? 0;
+            $sellerData['showroom_visit_available'] = $sellerData['showroom_visit_available'] ?? true;
+            $sellerData['home_test_drive_available'] = $sellerData['home_test_drive_available'] ?? false;
             
             UsedCarSeller::create([
                 'used_car_id' => $car->id,

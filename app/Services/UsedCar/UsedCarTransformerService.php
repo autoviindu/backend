@@ -144,8 +144,12 @@ class UsedCarTransformerService
             
             // Engine & Performance
             'fuel_type' => $car->fuel_type,
-            'transmission' => $car->transmission,
-            'powertrain' => $car->powertrain,
+            'transmission' => $car->transmission_type,
+            'transmission_details' => $car->transmission_details,
+            'engine_displacement' => $car->engine_displacement,
+            'engine_power_hp' => $car->engine_power_hp,
+            'engine_torque_nm' => $car->engine_torque_nm,
+            'engine_code' => $car->engine_code,
             
             // Condition & Usage
             'odometer_reading' => $car->odometer_reading,
@@ -160,29 +164,57 @@ class UsedCarTransformerService
             // Registration & Documentation
             'registration_province' => $car->registration_province,
             'registration_number' => $car->registration_number,
+            'registration_year' => $car->registration_year,
             'insurance_validity' => $car->insurance_validity,
+            'insurance_company' => $car->insurance_company,
+            'insurance_type' => $car->insurance_type,
             'road_tax_validity' => $car->road_tax_validity,
+            'fitness_certificate_validity' => $car->fitness_certificate_validity,
+            'pollution_certificate_validity' => $car->pollution_certificate_validity,
             'billbook_available' => $car->billbook_available,
             'noc_available' => $car->noc_available,
+            'original_key_available' => $car->original_key_available,
+            'keys_count' => $car->keys_count,
             
             // Pricing & Purchase
             'asking_price' => $car->asking_price,
             'formatted_price' => $this->formatPrice($car->asking_price),
+            'market_value' => $car->market_value,
+            'trade_in_value' => $car->trade_in_value,
+            'retail_value' => $car->retail_value,
+            'price_rating' => $car->price_rating,
+            'depreciation_rate' => $car->depreciation_rate,
             'negotiable' => $car->negotiable,
+            'minimum_acceptable_price' => $car->minimum_acceptable_price,
+            'booking_amount' => $car->booking_amount,
             'payment_mode' => $car->payment_mode,
             'loan_available' => $car->loan_available,
             'finance_partners' => $car->finance_partners,
-            'booking_amount' => $car->booking_amount,
+            'loan_amount' => $car->loan_amount,
+            'emi_starts_from' => $car->emi_starts_from,
+            'loan_tenure_max' => $car->loan_tenure_max,
+            'interest_rate_from' => $car->interest_rate_from,
             'exchange_offer' => $car->exchange_offer,
             'exchange_details' => $car->exchange_details,
+            'exchange_bonus' => $car->exchange_bonus,
             
-            // Features
-            'ac_features' => $car->ac_features,
-            'infotainment_features' => $car->infotainment_features,
-            'steering_features' => $car->steering_features,
-            'safety_features' => $car->safety_features,
-            'comfort_convenience_features' => $car->comfort_convenience_features,
-            'test_drive_available' => $car->test_drive_available,
+            // Vehicle Characteristics
+            'exterior_color' => $car->exterior_color,
+            'interior_color' => $car->interior_color,
+            'drivetrain' => $car->drivetrain,
+            'trim_level' => $car->trim_level,
+            'vin' => $car->vin,
+            'stock_number' => $car->stock_number,
+            
+            // Condition & History
+            'odometer_unit' => $car->odometer_unit,
+            'odometer_verified' => $car->odometer_verified,
+            'ownership_type' => $car->ownership_type,
+            'flood_damaged' => $car->flood_damaged,
+            'fire_damaged' => $car->fire_damaged,
+            'history_report_url' => $car->history_report_url,
+            'last_service_date' => $car->last_service_date,
+            'service_intervals_followed' => $car->service_intervals_followed,
             
             // Media - comprehensive media data
             'media' => $this->formatComprehensiveMedia($car),
@@ -193,28 +225,42 @@ class UsedCarTransformerService
             'documents' => $car->documents,
             'brochure_url' => $car->brochure_url,
             
-            // Seller Information
-            'seller_type' => $car->seller_type,
-            'location_details' => $car->location_details,
-            'contact_person' => $car->contact_person,
-            'contact_phone' => $car->contact_phone,
-            'contact_email' => $car->contact_email,
-            'showroom_visit_available' => $car->showroom_visit_available,
-            'home_test_drive_available' => $car->home_test_drive_available,
-            'latitude' => $car->latitude,
-            'longitude' => $car->longitude,
+            // Seller Information (from relationship)
+            'seller' => $car->seller ? [
+                'seller_type' => $car->seller->seller_type,
+                'business_name' => $car->seller->business_name,
+                'primary_contact_person' => $car->seller->primary_contact_person,
+                'primary_phone' => $car->seller->primary_phone,
+                'email' => $car->seller->email,
+                'city' => $car->seller->city,
+                'state_province' => $car->seller->state_province,
+                'verified_seller' => $car->seller->verified_seller,
+                'average_rating' => $car->seller->average_rating,
+                'total_reviews' => $car->seller->total_reviews,
+                'showroom_visit_available' => $car->seller->showroom_visit_available,
+                'home_test_drive_available' => $car->seller->home_test_drive_available,
+                'latitude' => $car->seller->latitude,
+                'longitude' => $car->seller->longitude,
+            ] : null,
             
-            // Ratings & Reviews
-            'average_rating' => $car->average_rating,
-            'total_reviews' => $car->total_reviews,
-            'verified_seller' => $car->verified_seller,
-            'is_verified' => $car->is_verified,
-            'verified_at' => $car->verified_at,
-            'verification_badge_url' => $car->verification_badge_url,
+            // Features (from relationship)
+            'features' => $car->features ? [
+                'safety_features' => $car->features->airbags,
+                'active_safety' => $car->features->active_safety,
+                'adas_features' => $car->features->adas_features,
+                'ac_features' => $car->features->ac_features,
+                'seating_features' => $car->features->seating_features,
+                'interior_features' => $car->features->interior_features,
+                'exterior_features' => $car->features->exterior_features,
+                'infotainment_system' => $car->features->infotainment_system,
+                'connectivity' => $car->features->connectivity,
+                'fuel_efficiency_city' => $car->features->fuel_efficiency_city,
+                'fuel_efficiency_highway' => $car->features->fuel_efficiency_highway,
+            ] : null,
             
             // Additional Information
             'vehicle_history_report' => $car->vehicle_history_report,
-            'description' => $car->description,
+            'status' => $car->status,
             
             // Metadata
             'status' => $car->status,
