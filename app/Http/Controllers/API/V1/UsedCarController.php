@@ -78,6 +78,25 @@ class UsedCarController extends Controller
                 'age_in_years' => now()->year - $car->manufacture_year,
                 'is_featured' => false, // Column doesn't exist, default to false
                 'primary_image' => $this->getCarPrimaryImage($car),
+                'primary_image_url' => $this->getCarPrimaryImage($car),
+                'images' => $this->getCarImages($car),
+                'image_url' => $this->getCarPrimaryImage($car),
+                // Additional fields for frontend compatibility
+                'location' => $car->registration_province,
+                'province' => $car->registration_province,
+                'odometerText' => $car->odometer_reading ? $car->odometer_reading . ' km' : '0 km',
+                'ownersText' => ($car->number_of_owners ?? 1) . ' Owner' . (($car->number_of_owners ?? 1) > 1 ? 's' : ''),
+                'owner_count' => $car->number_of_owners ?? 1,
+                'owners' => $car->number_of_owners ?? 1,
+                'price' => $car->asking_price,
+                'year' => $car->manufacture_year,
+                'negotiable' => $car->negotiable ?? true,
+                'verified_seller' => false, // Default value
+                'autoviindu_verified' => false, // Default value
+                'test_drive_available' => false, // Default value
+                'loan_available' => false, // Default value
+                'exchange_offer' => false, // Default value
+                'seller_type' => 'individual', // Default value
             ];
         });
 
@@ -595,6 +614,33 @@ class UsedCarController extends Controller
         
         // Return null if no images
         return null;
+    }
+
+    /**
+     * Get array of image URLs for a car
+     */
+    private function getCarImages(UsedCars $car): array
+    {
+        $images = [];
+        
+        // Add primary photo first if exists
+        if ($car->primaryPhoto) {
+            $images[] = asset('storage/' . $car->primaryPhoto->file_path);
+        }
+        
+        // Add other photos
+        if ($car->photos && $car->photos->isNotEmpty()) {
+            foreach ($car->photos as $photo) {
+                $imageUrl = asset('storage/' . $photo->file_path);
+                // Avoid duplicates if primary photo is already in photos
+                if (!in_array($imageUrl, $images)) {
+                    $images[] = $imageUrl;
+                }
+            }
+        }
+        
+        // Return array with at least one placeholder if no images
+        return !empty($images) ? $images : ['/images/default-car.jpg'];
     }
 
 }
