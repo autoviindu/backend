@@ -596,12 +596,20 @@ class FilterController extends Controller
         }
         
         // Fuel type filter
-        if ($request->filled('car_type') || $request->filled('fuel_type')) {
-            $fuelTypes = $this->parseFilterParam($request->fuel_type ?? $request->car_type);
+        if ($request->filled('fuel_type')) {
+            $fuelTypes = $this->parseFilterParam($request->fuel_type);
             if (!empty($fuelTypes)) {
                 $query->whereHas('carVarients.powertrain', function ($q) use ($fuelTypes) {
                     $q->whereIn('fuel_type', $fuelTypes);
                 });
+            }
+        }
+
+        // Car type filter
+        if ($request->filled('car_type')) {
+            $carTypes = $this->parseFilterParam($request->car_type);
+            if (!empty($carTypes)) {
+                $query->whereIn('car_type', $carTypes);
             }
         }
         
