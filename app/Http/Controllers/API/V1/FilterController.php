@@ -453,14 +453,12 @@ class FilterController extends Controller
 
     public function GetFilteredCarsDetails(Request $request): JsonResponse
     {
-        // Cache key for frequently requested filter combinations
-        $cacheKey = 'filtered_cars_' . md5(serialize($request->only([
-            'search', 'brand', 'model', 'body_type', 'fuel_type', 'year', 'transmission',
-            'condition', 'min_price', 'max_price', 'featured', 'is_upcoming', 'features',
-            'sort_by', 'per_page', 'page', 'include_counts'
-        ])));
+        // Create unique cache key based on ALL request parameters
+        $allParams = $request->all();
+        ksort($allParams); // Sort to ensure consistent key
+        $cacheKey = 'filtered_cars_' . md5(json_encode($allParams));
         
-        return Cache::remember($cacheKey, 600, function () use ($request) {
+        return Cache::remember($cacheKey, 300, function () use ($request) {
             // Build the base query with optimized relationships
             $query = $this->buildOptimizedBaseQuery();
             
