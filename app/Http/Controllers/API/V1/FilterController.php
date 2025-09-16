@@ -608,8 +608,22 @@ class FilterController extends Controller
         // Car type filter
         if ($request->filled('car_type')) {
             $carTypes = $this->parseFilterParam($request->car_type);
+            
+            // Debug: Check what car_type values exist in database
+            $existingCarTypes = \DB::table('new_cars')->distinct()->pluck('car_type')->toArray();
+            
+            \Log::info('Car type filter debug', [
+                'input' => $request->car_type,
+                'parsed' => $carTypes,
+                'existing_in_db' => $existingCarTypes,
+                'query_before_filter' => $query->count()
+            ]);
+            
             if (!empty($carTypes)) {
                 $query->whereIn('car_type', $carTypes);
+                \Log::info('Car type filter applied', [
+                    'query_after_filter' => $query->count()
+                ]);
             }
         }
         
