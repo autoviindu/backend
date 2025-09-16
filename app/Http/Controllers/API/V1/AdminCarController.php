@@ -125,10 +125,11 @@ class AdminCarController extends Controller
         $query = Car::select('id', 'brand_id', 'model', 'slug', 'manufacture_year', 
                     'status', 'is_featured', 'popularity_score', 'body_type_id', 
                     'car_type', 'created_at', 'updated_at', 'manufacture_company', 
-                    'warranty_period', 'cover_image', 'is_upcoming', 'launch_date')
+                    'warranty_period', 'is_upcoming', 'launch_date')
             ->with([
                 'bodyType:id,type',
-                'brandRelation:id,name'
+                'brandRelation:id,name',
+                'primaryImages:id,car_id,url,is_primary'
             ]);
 
         // Filter by status
@@ -202,6 +203,7 @@ class AdminCarController extends Controller
 
         // Transform data efficiently
         $transformedCars = $cars->getCollection()->map(function ($car) {
+            $primaryImage = $car->primaryImages->first();
             return [
                 'id' => $car->id,
                 'brand_id' => $car->brand_id,
@@ -215,7 +217,7 @@ class AdminCarController extends Controller
                 'popularity_score' => $car->popularity_score,
                 'body_type' => $car->bodyType?->type ?? null,
                 'car_type' => $car->car_type,
-                'cover_image' => $car->cover_image ? asset('storage/' . $car->cover_image) : null,
+                'cover_image' => $primaryImage ? asset('storage/' . $primaryImage->url) : null,
                 'launch_date' => $car->launch_date,
                 'warranty_period' => $car->warranty_period,
                 'created_at' => $car->created_at,
@@ -694,7 +696,6 @@ class AdminCarController extends Controller
                 'status' => $validated['status'],
                 'popularity_score' => $validated['popularity_score'] ?? 0,
                 'brochure' => $brochurePath,
-                'cover_image' => $coverImagePath,
             ]);
 
             // Create variants with all related data
@@ -868,11 +869,22 @@ public function update(UpdateCarRequest $request, $id)
         }
 
         if ($request->hasFile('cover_image')) {
-            // Delete old cover image if exists
-            if ($car->cover_image) {
-                Storage::disk('public')->delete($car->cover_image);
-            }
-            $validated['cover_image'] = $request->file('cover_image')->store('new-cars/covers', 'public');
+            // Handle cover image as primary image in images table
+            $coverImagePath = $request->file('cover_image')->store('new-cars/covers', 'public');
+            
+            // Delete old primary image
+            Images::where('car_id', $car->id)->where('is_primary', true)->delete();
+            
+            // Create new primary image
+            Images::create([
+                'car_id' => $car->id,
+                'variant_id' => null,
+                'url' => $coverImagePath,
+                'type' => 'exterior',
+                'alt_text' => $car->brandRelation?->name . ' ' . $car->model,
+                'caption' => 'Cover Image',
+                'is_primary' => true,
+            ]);
         }
 
         // Update the car

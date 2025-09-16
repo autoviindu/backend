@@ -258,7 +258,7 @@ class OptimizedCarController extends Controller
 
     private function getFeaturedCars()
     {
-        return NewCars::with(['brandRelation:id,name', 'bodyType:id,type'])
+        return NewCars::with(['brandRelation:id,name', 'bodyType:id,type', 'primaryImages:id,car_id,url,is_primary'])
             ->where('is_featured', true)
             ->select(['id', 'brand_id', 'model', 'slug', 'car_type', 'body_type_id'])
             ->limit(8)
@@ -270,12 +270,13 @@ class OptimizedCarController extends Controller
                 'slug' => $car->slug,
                 'type' => $car->car_type,
                 'body_type' => $car->bodyType?->type,
+                'image_path' => $car->primaryImages->first() ? asset('storage/' . $car->primaryImages->first()->url) : null,
             ]);
     }
 
     private function getLatestCars()
     {
-        return NewCars::with(['brandRelation:id,name', 'bodyType:id,type'])
+        return NewCars::with(['brandRelation:id,name', 'bodyType:id,type', 'primaryImages:id,car_id,url,is_primary'])
             ->select(['id', 'brand_id', 'model', 'slug', 'car_type', 'body_type_id', 'created_at'])
             ->orderBy('created_at', 'desc')
             ->limit(8)
@@ -287,12 +288,13 @@ class OptimizedCarController extends Controller
                 'slug' => $car->slug,
                 'type' => $car->car_type,
                 'body_type' => $car->bodyType?->type,
+                'image_path' => $car->primaryImages->first() ? asset('storage/' . $car->primaryImages->first()->url) : null,
             ]);
     }
 
     private function getPopularCars()
     {
-        return NewCars::with(['brandRelation:id,name', 'bodyType:id,type'])
+        return NewCars::with(['brandRelation:id,name', 'bodyType:id,type', 'primaryImages:id,car_id,url,is_primary'])
             ->select(['id', 'brand_id', 'model', 'slug', 'car_type', 'body_type_id', 'popularity_score'])
             ->orderByDesc('popularity_score')
             ->limit(8)
@@ -304,12 +306,13 @@ class OptimizedCarController extends Controller
                 'slug' => $car->slug,
                 'type' => $car->car_type,
                 'body_type' => $car->bodyType?->type,
+                'image_path' => $car->primaryImages->first() ? asset('storage/' . $car->primaryImages->first()->url) : null,
             ]);
     }
 
     private function getElectricCars()
     {
-        return NewCars::with(['brandRelation:id,name', 'bodyType:id,type'])
+        return NewCars::with(['brandRelation:id,name', 'bodyType:id,type', 'primaryImages:id,car_id,url,is_primary'])
             ->where('car_type', 'Electric')
             ->select(['id', 'brand_id', 'model', 'slug', 'car_type', 'body_type_id'])
             ->limit(8)
@@ -321,6 +324,7 @@ class OptimizedCarController extends Controller
                 'slug' => $car->slug,
                 'type' => $car->car_type,
                 'body_type' => $car->bodyType?->type,
+                'image_path' => $car->primaryImages->first() ? asset('storage/' . $car->primaryImages->first()->url) : null,
             ]);
     }
 

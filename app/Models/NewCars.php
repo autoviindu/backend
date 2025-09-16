@@ -21,7 +21,6 @@ class NewCars extends Model
         'warranty_period',
         'payment_mode',
         'brochure',
-        'cover_image',
         'is_upcoming',
         'launch_date',
         'popularity_score',
@@ -131,7 +130,8 @@ class NewCars extends Model
     // Accessors
     public function getCoverImageUrlAttribute()
     {
-        return $this->cover_image ? asset('storage/' . $this->cover_image) : null;
+        $primaryImage = $this->primaryImages->first();
+        return $primaryImage ? asset('storage/' . $primaryImage->url) : null;
     }
 
     // ===== APPROVABLE TRAIT IMPLEMENTATIONS =====

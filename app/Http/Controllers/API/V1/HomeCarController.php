@@ -49,7 +49,7 @@ class HomeCarController extends Controller
             // 2. Cars grouped by body type with optimized loading
             $carsByBodyType = NewCars::with([
                     'bodyType:id,type', 
-                    'primaryImages:id,car_id,url,is_primary', 
+                    'primaryImages:id,car_id,url,is_primary',
                     'carVarients:id,car_id,price',
                     'brandRelation:id,name'
                 ])
