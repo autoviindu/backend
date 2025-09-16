@@ -23,48 +23,37 @@ class UserController extends Controller
         try {
             \Log::info('UserController index called with params:', $request->all());
             
-            // Cache key based on request parameters
-            $cacheKey = 'users_index_' . md5(serialize($request->only([
-                'search', 'role', 'status', 'date', 'per_page', 'page'
-            ])));
-            
-            return Cache::remember($cacheKey, 60, function () use ($request) { // Reduced cache time for debugging
-            // Start with base query - let Eloquent handle column selection
+            // Start with base query
             $query = User::query();
 
-            // Search by id, name, or email with index optimization
+            // Search by id, name, or email
             if ($search = $request->input('search')) {
                 $query->where(function ($q) use ($search) {
-                    $q->where('id', $search) // Exact match for ID
-                      ->orWhere('name', 'like', "{$search}%") // Prefix search for better index usage
+                    $q->where('id', $search)
+                      ->orWhere('name', 'like', "{$search}%")
                       ->orWhere('email', 'like', "{$search}%");
                 });
             }
 
-            // Filter by role with efficient relationship query
+            // Filter by role
             if ($role = $request->input('role')) {
                 $query->whereHas('roles', fn($q) => $q->where('role', $role));
             }
 
-            // Filter by status (removed - no active column)
-            // if ($status = $request->input('status')) {
-            //     // No active column in users table
-            // }
-
-            // Optimized date sorting
+            // Date sorting
             if ($request->input('date') === 'Newest') {
                 $query->orderByDesc('created_at');
             } elseif ($request->input('date') === 'Oldest') {
                 $query->orderBy('created_at');
             } else {
-                $query->orderBy('id', 'desc'); // Default sorting by ID
+                $query->orderBy('id', 'desc');
             }
 
-            // Paginate with optimized per_page limit
+            // Paginate
             $perPage = min($request->get('per_page', 10), 100);
             $users = $query->with('roles:id,user_id,role')->paginate($perPage);
 
-            // Efficient frontend formatting
+            // Format for frontend
             $users->getCollection()->transform(fn($user) => [
                 'id' => '#' . $user->id,
                 'name' => $user->name,
@@ -75,18 +64,21 @@ class UserController extends Controller
             ]);
 
             return response()->json($users);
-        });
         
         } catch (\Exception $e) {
             \Log::error('UserController index error:', [
                 'message' => $e->getMessage(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
                 'trace' => $e->getTraceAsString()
             ]);
             
             return response()->json([
                 'success' => false,
                 'message' => 'Error loading users',
-                'error' => config('app.debug') ? $e->getMessage() : 'Internal server error'
+                'error' => $e->getMessage(), // Show actual error for debugging
+                'file' => $e->getFile(),
+                'line' => $e->getLine()
             ], 500);
         }
     }
