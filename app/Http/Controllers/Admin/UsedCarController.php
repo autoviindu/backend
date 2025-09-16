@@ -44,10 +44,7 @@ class UsedCarController extends Controller
             ])->with([
                 'brand:id,name,logo_path',
                 'bodyType:id,type', 
-                'primaryPhoto:id,used_car_id,file_path,media_type',
-                'seller:id,primary_contact_person,primary_phone,seller_type,city,state_province,verified_seller,average_rating,display_name',
-                'latestInspection:id,used_car_id,overall_condition,inspection_date,condition_grade',
-                'activeWarranty:id,used_car_id,warranty_type,warranty_duration_months,warranty_status,remaining_days'
+                'primaryPhoto:id,used_car_id,file_path,media_type'
             ]);
 
             // Apply filters
