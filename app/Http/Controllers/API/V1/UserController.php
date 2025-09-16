@@ -29,8 +29,8 @@ class UserController extends Controller
             ])));
             
             return Cache::remember($cacheKey, 60, function () use ($request) { // Reduced cache time for debugging
-            // Optimized query with selective fields
-            $query = User::select(['id', 'name', 'email', 'username', 'is_active', 'created_at', 'updated_at']);
+            // Start with base query - let Eloquent handle column selection
+            $query = User::query();
 
             // Search by id, name, or email with index optimization
             if ($search = $request->input('search')) {
@@ -70,7 +70,7 @@ class UserController extends Controller
                 'name' => $user->name,
                 'email' => $user->email,
                 'role' => $user->primaryRole() ?? 'User',
-                'status' => ($user->is_active ?? true) ? "Active" : "Inactive",
+                'status' => $user->is_active ? "Active" : "Inactive",
                 'joined' => $user->created_at?->format('Y-m-d'),
             ]);
 
@@ -202,7 +202,7 @@ class UserController extends Controller
                 'name' => $user->name,
                 'email' => $user->email,
                 'role' => $user->primaryRole() ?? 'User',
-                'status' => ($user->is_active ?? true) ? "Active" : "Inactive",
+                'status' => $user->is_active ? "Active" : "Inactive",
                 'joined' => $user->created_at ? $user->created_at->format('Y-m-d') : null,
                 '2fa_enabled' => $user->google2fa_secret,
                 'two_factor_enabled' => $user->two_factor_enabled,
