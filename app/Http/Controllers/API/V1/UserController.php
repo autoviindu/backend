@@ -51,7 +51,7 @@ class UserController extends Controller
 
             // Paginate
             $perPage = min($request->get('per_page', 10), 100);
-            $users = $query->with('roles:id,user_id,role')->paginate($perPage);
+            $users = $query->with('roles:id,role')->paginate($perPage);
 
             // Format for frontend
             $users->getCollection()->transform(fn($user) => [
