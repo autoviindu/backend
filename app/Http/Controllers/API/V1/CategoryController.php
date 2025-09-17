@@ -16,18 +16,12 @@ class CategoryController extends Controller
      */
     public function index(Request $request)
     {
-        // Cache key based on request parameters
-        $cacheKey = 'categories_index_' . md5(serialize($request->only([
-            'search', 'status', 'sort_field', 'sort_direction', 'per_page', 'page'
-        ])));
-        
-        return Cache::remember($cacheKey, 900, function () use ($request) {
-            try {
-                // Optimized query with selective fields
-                $query = Category::select([
-                    'id', 'name', 'slug', 'description', 'color', 'is_active',
-                    'sort_order', 'created_at', 'updated_at'
-                ])->withBlogCount();
+        try {
+            // Simple query without caching for debugging
+            $query = Category::select([
+                'id', 'name', 'slug', 'description', 'color', 'is_active',
+                'sort_order', 'created_at', 'updated_at'
+            ]);
 
                 // Search functionality with index optimization
                 if ($request->filled('search')) {
@@ -52,25 +46,29 @@ class CategoryController extends Controller
                     $query->orderBy($sortField, $sortDirection);
                 }
 
-                // Pagination
-                $perPage = min($request->get('per_page', 15), 100);
-                $categories = $query->paginate($perPage);
-                
-                return response()->json([
-                    'categories' => $categories->items(),
-                    'pagination' => [
-                        'current_page' => $categories->currentPage(),
-                        'last_page' => $categories->lastPage(),
-                        'per_page' => $categories->perPage(),
-                        'total' => $categories->total(),
-                        'from' => $categories->firstItem(),
-                        'to' => $categories->lastItem(),
-                    ]
-                ]);
-            } catch (\Exception $e) {
-                return response()->json(['error' => 'Failed to retrieve categories'], 500);
-            }
-        });
+            // Pagination
+            $perPage = min($request->get('per_page', 15), 100);
+            $categories = $query->paginate($perPage);
+            
+            return response()->json([
+                'data' => $categories->items(),
+                'meta' => [
+                    'current_page' => $categories->currentPage(),
+                    'last_page' => $categories->lastPage(),
+                    'per_page' => $categories->perPage(),
+                    'total' => $categories->total(),
+                    'from' => $categories->firstItem(),
+                    'to' => $categories->lastItem(),
+                ],
+                'success' => true
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'error' => 'Failed to retrieve categories: ' . $e->getMessage(),
+                'data' => [],
+                'success' => false
+            ], 500);
+        }
     }
 
     /**
@@ -78,7 +76,7 @@ class CategoryController extends Controller
      */
     public function show($id)
     {
-        $category = Category::withBlogCount()->findOrFail($id);
+        $category = Category::findOrFail($id);
 
         return response()->json([
             'category' => [
@@ -90,8 +88,6 @@ class CategoryController extends Controller
                 'icon' => $category->icon,
                 'sort_order' => $category->sort_order,
                 'is_active' => $category->is_active,
-                'blogs_count' => $category->blogs_count ?? 0,
-                'published_blogs_count' => $category->published_blogs_count ?? 0,
                 'created_at' => $category->created_at ? $category->created_at->format('Y-m-d H:i:s') : null,
                 'updated_at' => $category->updated_at ? $category->updated_at->format('Y-m-d H:i:s') : null,
             ]
