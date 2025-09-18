@@ -455,7 +455,7 @@ class FilterController extends Controller
     {
         // Cache key for frequently requested filter combinations
         $cacheKey = 'filtered_cars_' . md5(serialize($request->only([
-            'search', 'brand', 'model', 'body_type', 'fuel_type', 'year', 'transmission',
+            'search', 'brand', 'model', 'body_type', 'car_type', 'fuel_type', 'year', 'transmission',
             'condition', 'min_price', 'max_price', 'featured', 'is_upcoming', 'features',
             'sort_by', 'per_page', 'page', 'include_counts'
         ])));
@@ -595,9 +595,17 @@ class FilterController extends Controller
             }
         }
         
-        // Fuel type filter
-        if ($request->filled('car_type') || $request->filled('fuel_type')) {
-            $fuelTypes = $this->parseFilterParam($request->fuel_type ?? $request->car_type);
+        // Car type filter (ICE, Electric, Hybrid)
+        if ($request->filled('car_type')) {
+            $carTypes = $this->parseFilterParam($request->car_type);
+            if (!empty($carTypes)) {
+                $query->whereIn('car_type', $carTypes);
+            }
+        }
+        
+        // Fuel type filter (separate from car_type)
+        if ($request->filled('fuel_type')) {
+            $fuelTypes = $this->parseFilterParam($request->fuel_type);
             if (!empty($fuelTypes)) {
                 $query->whereHas('carVarients.powertrain', function ($q) use ($fuelTypes) {
                     $q->whereIn('fuel_type', $fuelTypes);
@@ -908,7 +916,7 @@ class FilterController extends Controller
     private function countAppliedFilters(Request $request)
     {
         $count = 0;
-        $filterFields = ['search', 'brand', 'model', 'body_type', 'fuel_type', 'year', 'transmission', 'condition', 'features'];
+        $filterFields = ['search', 'brand', 'model', 'body_type', 'car_type', 'fuel_type', 'year', 'transmission', 'condition', 'features'];
         
         foreach ($filterFields as $field) {
             if ($request->filled($field)) {
