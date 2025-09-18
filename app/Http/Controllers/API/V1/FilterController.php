@@ -453,14 +453,10 @@ class FilterController extends Controller
 
     public function GetFilteredCarsDetails(Request $request): JsonResponse
     {
-        // Temporarily disable caching for debugging filters
-        // $cacheKey = 'filtered_cars_' . md5(serialize($request->only([
-        //     'search', 'brand', 'model', 'body_type', 'car_type', 'fuel_type', 'year', 'transmission',
-        //     'condition', 'min_price', 'max_price', 'featured', 'is_upcoming', 'features',
-        //     'sort_by', 'per_page', 'page', 'include_counts'
-        // ])));
+        // Generate robust cache key based on all filter parameters
+        $cacheKey = $this->generateCacheKey($request);
         
-        // return Cache::remember($cacheKey, 600, function () use ($request) {
+        return Cache::remember($cacheKey, 300, function () use ($request) {
             // Build the base query with optimized relationships
             $query = $this->buildOptimizedBaseQuery();
             
@@ -496,7 +492,7 @@ class FilterController extends Controller
                     'availableOptions' => $filterOptions,
                 ],
             ]);
-        // });
+        });
     }
 
     /**
@@ -911,6 +907,62 @@ class FilterController extends Controller
     }
 
     /**
+     * Generate robust cache key based on all filter parameters
+     */
+    private function generateCacheKey(Request $request): string
+    {
+        // Get all filter parameters and normalize them
+        $filters = [];
+        
+        // Basic filters
+        $filterFields = [
+            'search', 'brand', 'model', 'body_type', 'car_type', 'fuel_type', 
+            'year', 'transmission', 'condition', 'features', 'sort_by'
+        ];
+        
+        foreach ($filterFields as $field) {
+            if ($request->filled($field)) {
+                $value = $request->get($field);
+                // Normalize array values
+                if (is_array($value)) {
+                    sort($value);
+                    $filters[$field] = implode(',', $value);
+                } else {
+                    $filters[$field] = (string) $value;
+                }
+            }
+        }
+        
+        // Price range
+        if ($request->filled('min_price')) {
+            $filters['min_price'] = (string) $request->get('min_price');
+        }
+        if ($request->filled('max_price')) {
+            $filters['max_price'] = (string) $request->get('max_price');
+        }
+        
+        // Pagination and display options
+        $filters['per_page'] = (string) $request->get('per_page', 12);
+        $filters['page'] = (string) $request->get('page', 1);
+        $filters['include_counts'] = $request->get('include_counts', false) ? '1' : '0';
+        
+        // Boolean filters
+        $booleanFilters = ['featured', 'is_featured', 'is_upcoming'];
+        foreach ($booleanFilters as $field) {
+            if ($request->has($field)) {
+                $filters[$field] = $request->get($field) ? '1' : '0';
+            }
+        }
+        
+        // Sort the filters array for consistent cache keys
+        ksort($filters);
+        
+        // Generate cache key
+        $keyData = json_encode($filters);
+        return 'filtered_cars_' . md5($keyData);
+    }
+
+    /**
      * Count applied filters for frontend display
      */
     private function countAppliedFilters(Request $request)
@@ -930,6 +982,42 @@ class FilterController extends Controller
         }
         
         return $count;
+    }
+
+    /**
+     * Clear all car filter caches (call this when car data changes)
+     */
+    public static function clearFilterCache(): void
+    {
+        // Clear all filter-related caches
+        $cacheKeys = [
+            'filtered_cars_*',
+            'new_car_filter_options',
+            'used_car_filter_options'
+        ];
+        
+        foreach ($cacheKeys as $pattern) {
+            if (str_contains($pattern, '*')) {
+                // For wildcard patterns, we need to flush all cache or use tags
+                Cache::flush(); // This clears all cache - use carefully
+                break;
+            } else {
+                Cache::forget($pattern);
+            }
+        }
+    }
+
+    /**
+     * Get cache statistics for monitoring
+     */
+    public function getCacheStats(): array
+    {
+        return [
+            'cache_driver' => config('cache.default'),
+            'filter_cache_ttl' => 300, // 5 minutes
+            'options_cache_ttl' => 1800, // 30 minutes
+            'last_cleared' => Cache::get('filter_cache_last_cleared', 'Never')
+        ];
     }
 
     /**
