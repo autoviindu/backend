@@ -453,14 +453,14 @@ class FilterController extends Controller
 
     public function GetFilteredCarsDetails(Request $request): JsonResponse
     {
-        // Cache key for frequently requested filter combinations
-        $cacheKey = 'filtered_cars_' . md5(serialize($request->only([
-            'search', 'brand', 'model', 'body_type', 'car_type', 'fuel_type', 'year', 'transmission',
-            'condition', 'min_price', 'max_price', 'featured', 'is_upcoming', 'features',
-            'sort_by', 'per_page', 'page', 'include_counts'
-        ])));
+        // Temporarily disable caching for debugging filters
+        // $cacheKey = 'filtered_cars_' . md5(serialize($request->only([
+        //     'search', 'brand', 'model', 'body_type', 'car_type', 'fuel_type', 'year', 'transmission',
+        //     'condition', 'min_price', 'max_price', 'featured', 'is_upcoming', 'features',
+        //     'sort_by', 'per_page', 'page', 'include_counts'
+        // ])));
         
-        return Cache::remember($cacheKey, 600, function () use ($request) {
+        // return Cache::remember($cacheKey, 600, function () use ($request) {
             // Build the base query with optimized relationships
             $query = $this->buildOptimizedBaseQuery();
             
@@ -496,7 +496,7 @@ class FilterController extends Controller
                     'availableOptions' => $filterOptions,
                 ],
             ]);
-        });
+        // });
     }
 
     /**
