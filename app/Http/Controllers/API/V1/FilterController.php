@@ -64,7 +64,7 @@ class FilterController extends Controller
                     })->values(),
                 ];
             })->values(),
-            'fuel_type' => optional($variant->powertrain)?->fuel_type,
+            'fuel_type' => $variant->fuel_type ?? optional($variant->powertrain)?->fuel_type, // Use separate field first, fallback to powertrain
             'premium_features' => collect($variant->CarPremiumFeatureValue)->map(function ($pfv) {
                 $pf = $pfv->premiumFeature;
                 return [
@@ -603,8 +603,23 @@ class FilterController extends Controller
         if ($request->filled('fuel_type')) {
             $fuelTypes = $this->parseFilterParam($request->fuel_type);
             if (!empty($fuelTypes)) {
-                $query->whereHas('carVarients.powertrain', function ($q) use ($fuelTypes) {
-                    $q->whereIn('fuel_type', $fuelTypes);
+                $query->whereHas('carVarients', function ($q) use ($fuelTypes) {
+                    $q->where(function ($subQ) use ($fuelTypes) {
+                        $subQ->whereIn('fuel_type', $fuelTypes)
+                             ->orWhereHas('powertrain', function ($pq) use ($fuelTypes) {
+                                 $pq->whereIn('fuel_type', $fuelTypes);
+                             });
+                    });
+                });
+            }
+        }
+        
+        // Powertrain filter (new separate field)
+        if ($request->filled('powertrain')) {
+            $powertrains = $this->parseFilterParam($request->powertrain);
+            if (!empty($powertrains)) {
+                $query->whereHas('carVarients', function ($q) use ($powertrains) {
+                    $q->whereIn('powertrain_name', $powertrains);
                 });
             }
         }
@@ -1093,15 +1108,14 @@ class FilterController extends Controller
                     'count' => $bodyType->count
                 ]);
 
-            // Get fuel types with counts using optimized single query
+            // Get fuel types with counts using separate fuel_type field
             $fuelTypes = DB::table('car_variants')
-                ->join('powertrains', 'car_variants.powertrain_id', '=', 'powertrains.id')
                 ->join('new_cars', 'car_variants.car_id', '=', 'new_cars.id')
-                ->select('powertrains.fuel_type as type', DB::raw('count(distinct new_cars.id) as count'))
-                ->whereNotNull('powertrains.fuel_type')
-                ->groupBy('powertrains.fuel_type')
+                ->select('car_variants.fuel_type as type', DB::raw('count(distinct new_cars.id) as count'))
+                ->whereNotNull('car_variants.fuel_type')
+                ->groupBy('car_variants.fuel_type')
                 ->having('count', '>', 0)
-                ->orderBy('powertrains.fuel_type')
+                ->orderBy('car_variants.fuel_type')
                 ->get()
                 ->map(fn($fuelType) => [
                     'id' => $fuelType->type,
@@ -1109,7 +1123,22 @@ class FilterController extends Controller
                     'count' => $fuelType->count
                 ]);
 
-        // Get transmission types with counts from new cars
+            // Get powertrain names with counts using separate powertrain_name field
+            $powertrains = DB::table('car_variants')
+                ->join('new_cars', 'car_variants.car_id', '=', 'new_cars.id')
+                ->select('car_variants.powertrain_name as name', DB::raw('count(distinct new_cars.id) as count'))
+                ->whereNotNull('car_variants.powertrain_name')
+                ->groupBy('car_variants.powertrain_name')
+                ->having('count', '>', 0)
+                ->orderBy('car_variants.powertrain_name')
+                ->get()
+                ->map(fn($powertrain) => [
+                    'id' => $powertrain->name,
+                    'name' => $powertrain->name,
+                    'count' => $powertrain->count
+                ]);
+
+        // Get transmission types with counts from powertrains (keep using powertrain relationship for transmission)
         $transmissions = DB::table('car_variants')
             ->join('powertrains', 'car_variants.powertrain_id', '=', 'powertrains.id')
             ->join('new_cars', 'car_variants.car_id', '=', 'new_cars.id')
@@ -1210,6 +1239,7 @@ class FilterController extends Controller
                 'brands' => $brands,
                 'bodyTypes' => $bodyTypes,
                 'fuelTypes' => $fuelTypes,
+                'powertrains' => $powertrains,
                 'transmissions' => $transmissions,
                 'years' => $years,
                 'priceRanges' => $priceRanges,

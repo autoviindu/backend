@@ -73,6 +73,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/admin/test-drive-requests', [UserTestDriveRequest::class, 'adminIndex']);
         Route::apiResource('premium-features', PremiumFeatureController::class);
         Route::get('/admin/powertrains', [AdminCarController::class, 'getPowertrains']);
+        Route::get('/admin/powertrain-names', [AdminCarController::class, 'getPowertrainNames']);
         Route::post('/admin/powertrains', [AdminCarController::class, 'storePowertrain']);
         Route::get('/admin/cars/for-blogs', [AdminCarController::class, 'getCarsForBlog']);
         Route::get('/admin/cars', [AdminCarController::class, 'index']);

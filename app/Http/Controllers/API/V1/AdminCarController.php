@@ -389,15 +389,13 @@ class AdminCarController extends Controller
         
         return Cache::remember($cacheKey, 3600, function () use ($request) {
             if ($request->has('include_counts') && $request->include_counts) {
-                // Single optimized JOIN query
-                $fuelTypeCounts = DB::table('new_cars')
-                    ->join('car_variants', 'new_cars.id', '=', 'car_variants.car_id')
-                    ->join('powertrains', 'car_variants.powertrain_id', '=', 'powertrains.id')
-                    ->select('powertrains.fuel_type')
-                    ->selectRaw('COUNT(DISTINCT new_cars.id) as count')
-                    ->whereNotNull('powertrains.fuel_type')
-                    ->groupBy('powertrains.fuel_type')
-                    ->orderBy('powertrains.fuel_type')
+                // Query car_variants.fuel_type directly
+                $fuelTypeCounts = CarVarient::select('fuel_type')
+                    ->selectRaw('COUNT(DISTINCT car_id) as count')
+                    ->whereNotNull('fuel_type')
+                    ->where('is_active', true)
+                    ->groupBy('fuel_type')
+                    ->orderBy('fuel_type')
                     ->get()
                     ->map(fn($item, $index) => [
                         'id' => $index + 1,
@@ -408,14 +406,53 @@ class AdminCarController extends Controller
                 
                 return response()->json($fuelTypeCounts);
             } else {
-                $fuelTypes = Powertrain::select('fuel_type')
+                $fuelTypes = CarVarient::select('fuel_type')
                     ->distinct()
                     ->whereNotNull('fuel_type')
+                    ->where('is_active', true)
                     ->orderBy('fuel_type')
                     ->pluck('fuel_type')
                     ->map(fn($type) => ['fuel_type' => $type]);
                 
                 return response()->json($fuelTypes);
+            }
+        });
+    }
+
+    /**
+     * GET /admin/powertrain-names
+     * Get all powertrain names with counts for filtering
+     */
+    public function getPowertrainNames(Request $request)
+    {
+        $cacheKey = 'admin_powertrain_names_' . ($request->has('include_counts') ? 'with_counts' : 'simple');
+        
+        return Cache::remember($cacheKey, 3600, function () use ($request) {
+            if ($request->has('include_counts') && $request->include_counts) {
+                $powertrainCounts = CarVarient::select('powertrain_name')
+                    ->selectRaw('COUNT(DISTINCT car_id) as count')
+                    ->whereNotNull('powertrain_name')
+                    ->where('is_active', true)
+                    ->groupBy('powertrain_name')
+                    ->orderBy('powertrain_name')
+                    ->get()
+                    ->map(fn($item, $index) => [
+                        'id' => $index + 1,
+                        'name' => $item->powertrain_name,
+                        'count' => $item->count,
+                    ]);
+                
+                return response()->json($powertrainCounts);
+            } else {
+                $powertrainNames = CarVarient::select('powertrain_name')
+                    ->distinct()
+                    ->whereNotNull('powertrain_name')
+                    ->where('is_active', true)
+                    ->orderBy('powertrain_name')
+                    ->pluck('powertrain_name')
+                    ->map(fn($name) => ['powertrain_name' => $name]);
+                
+                return response()->json($powertrainNames);
             }
         });
     }
@@ -712,6 +749,8 @@ class AdminCarController extends Controller
                         'car_id' => $car->id,
                         'variant_name' => $variantData['variant_name'],
                         'powertrain_id' => $variantData['powertrain_id'], // Required field
+                        'fuel_type' => $variantData['fuel_type'] ?? null, // New separate field
+                        'powertrain_name' => $variantData['powertrain_name'] ?? null, // New separate field
                         'price' => $variantData['price'],
                         'is_available_in_nepal' => (bool)$variantData['is_available_in_nepal'],
                         'sku' => $variantData['sku'] ?? null,
@@ -899,6 +938,8 @@ public function update(UpdateCarRequest $request, $id)
                     $variant = CarVarient::findOrFail($variantData['id']);
                     $variant->update([
                         'variant_name' => $variantData['variant_name'],
+                        'fuel_type' => $variantData['fuel_type'] ?? null,
+                        'powertrain_name' => $variantData['powertrain_name'] ?? null,
                         'price' => $variantData['price'],
                         'is_available_in_nepal' => (bool)$variantData['is_available_in_nepal'],
                     ]);
@@ -908,6 +949,8 @@ public function update(UpdateCarRequest $request, $id)
                         'car_id' => $car->id,
                         'variant_name' => $variantData['variant_name'],
                         'powertrain_id' => $variantData['powertrain_id'],
+                        'fuel_type' => $variantData['fuel_type'] ?? null,
+                        'powertrain_name' => $variantData['powertrain_name'] ?? null,
                         'price' => $variantData['price'],
                         'is_available_in_nepal' => (bool)$variantData['is_available_in_nepal'],
                     ]);

@@ -11,6 +11,8 @@ class CarVarient extends Model
         'car_id',
         'variant_name',
         'powertrain_id',
+        'fuel_type',
+        'powertrain_name',
         'price',
         'is_available_in_nepal',
         'sku',
@@ -142,6 +144,16 @@ class CarVarient extends Model
     public function scopeOrderedBySortOrder($query)
     {
         return $query->orderBy('sort_order', 'asc')->orderBy('variant_name', 'asc');
+    }
+
+    public function scopeByFuelType($query, $fuelType)
+    {
+        return $query->where('fuel_type', $fuelType);
+    }
+
+    public function scopeByPowertrain($query, $powertrain)
+    {
+        return $query->where('powertrain_name', $powertrain);
     }
 
 }
