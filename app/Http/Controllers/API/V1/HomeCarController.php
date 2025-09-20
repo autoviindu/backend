@@ -135,14 +135,34 @@ class HomeCarController extends Controller
                 $getVariantPrices
             );
 
-            // 7. Expo sections with optimized query
-            $expoSections = \App\Models\Category::select('id', 'name', 'slug', 'description')
-                ->where('is_active', true)
-                ->where(function ($query) {
+            // 7. Latest Expo Events (blogs with expo category)
+            $expoEvents = \App\Models\Blog::select('id', 'title', 'slug', 'cover_image', 'excerpt', 'published_at', 'view_count')
+                ->with(['categories:id,name,slug'])
+                ->whereHas('categories', function ($query) {
                     $query->where('slug', 'expo')
                           ->orWhere('name', 'like', '%expo%');
                 })
+                ->published()
+                ->orderBy('published_at', 'desc')
+                ->limit(6)
                 ->get()
+                ->map(function ($blog) {
+                    return [
+                        'id' => $blog->id,
+                        'title' => $blog->title,
+                        'slug' => $blog->slug,
+                        'excerpt' => $blog->excerpt ?: $blog->getExcerptOrContentAttribute(),
+                        'cover_image' => $blog->cover_image ? asset('storage/' . $blog->cover_image) : null,
+                        'image_url' => $blog->cover_image ? asset('storage/' . $blog->cover_image) : null,
+                        'published_at' => $blog->published_at?->format('M d, Y'),
+                        'view_count' => $blog->view_count ?? 0,
+                        'categories' => $blog->categories->map(fn($cat) => [
+                            'id' => $cat->id,
+                            'name' => $cat->name,
+                            'slug' => $cat->slug
+                        ])->toArray()
+                    ];
+                })
                 ->toArray();
 
             // 8. Hero sections with optimized query
@@ -172,7 +192,7 @@ class HomeCarController extends Controller
                 'latest_cars' => $latestCars,
                 'electric_cars' => $electricCars,
                 'upcoming_cars' => $upcomingCars,
-                'expo_sections' => $expoSections,
+                'expo_events' => $expoEvents,
                 'hero_sections' => $heroSections,
             ];
         });
