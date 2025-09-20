@@ -303,7 +303,7 @@ class FilterController extends Controller
             'lowestPrice' => $lowestPrice,
             'car_variants' => $carVariants,
             'variant_selection_enabled' => $carVariants->count() > 1, // Enable selection only if multiple variants
-            'default_variant_id' => $carVariants->first()?->id, // Default to first variant
+            'default_variant_id' => $carVariants->first()['id'] ?? null, // Default to first variant
             'warranty_and_services' => $warranty_and_services,
             'featured_cars' => $featuredCars,
             'similar_cars' => $similarCars,
