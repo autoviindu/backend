@@ -429,7 +429,7 @@ class FilterController extends Controller
                 ?: $car->images()->first();
 
             $coverImage = $image
-                ? url('storage/' . $image->image_path)
+                ? url('storage/' . $image->url)
                 : url('/images/fallback.jpg');
 
             return [
