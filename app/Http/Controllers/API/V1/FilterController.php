@@ -1440,7 +1440,8 @@ class FilterController extends Controller
         
         Log::info('Initial query count', [
             'total_used_cars' => UsedCars::count(),
-            'active_used_cars' => UsedCars::where('status', 'active')->count()
+            'active_used_cars' => UsedCars::where('status', 'active')->count(),
+            'request_filters' => $request->all()
         ]);
 
         // Search Filter
@@ -1456,7 +1457,7 @@ class FilterController extends Controller
             });
         }
 
-        // Brand Filter - Case insensitive matching
+        // Brand Filter - Handle both ID and name matching
         if ($request->filled('brand')) {
             $brandParam = $request->brand;
             if (is_array($brandParam)) {
@@ -1473,14 +1474,30 @@ class FilterController extends Controller
             ]);
             
             if (!empty($brands)) {
-                $query->whereHas('brand', function ($br) use ($brands) {
-                    $br->whereIn('name', $brands);
+                // Check if brands are numeric (IDs) or strings (names)
+                $allNumeric = collect($brands)->every(function ($value) {
+                    return is_numeric($value);
                 });
                 
-                // Debug: Log the SQL query
-                Log::info('Brand filter SQL', [
-                    'sql' => $query->toSql(),
-                    'bindings' => $query->getBindings()
+                if ($allNumeric) {
+                    // Filter by brand IDs
+                    $query->whereIn('brand_id', $brands);
+                } else {
+                    // Filter by brand names (case-insensitive)
+                    $query->whereHas('brand', function ($br) use ($brands) {
+                        $br->where(function($q) use ($brands) {
+                            foreach ($brands as $brand) {
+                                $q->orWhere(DB::raw('LOWER(name)'), 'LIKE', '%' . strtolower($brand) . '%');
+                            }
+                        });
+                    });
+                }
+                
+                // Debug: Log the final count after brand filter
+                $countAfterBrand = $query->count();
+                Log::info('After brand filter', [
+                    'count' => $countAfterBrand,
+                    'filter_type' => $allNumeric ? 'ID' : 'name'
                 ]);
             }
         }
@@ -1622,12 +1639,24 @@ class FilterController extends Controller
                 break;
         }
 
+        // Debug: Log final query count before pagination
+        $finalCount = $query->count();
+        Log::info('Final query count before pagination', ['count' => $finalCount]);
+        
         // Pagination
         $perPage = min($request->get('limit', $request->get('per_page', 12)), 50);
         $page = $request->get('page', 1);
         
         $cars = $query->paginate($perPage, ['*'], 'page', $page);
 
+        // Debug: Log pagination results
+        Log::info('Pagination results', [
+            'total' => $cars->total(),
+            'per_page' => $cars->perPage(),
+            'current_page' => $cars->currentPage(),
+            'items_count' => $cars->count()
+        ]);
+        
         // Format data for frontend
         $formattedCars = $cars->getCollection()->map(function ($car) {
             // Get primary image or first available image
