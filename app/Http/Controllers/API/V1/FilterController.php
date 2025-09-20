@@ -1470,7 +1470,7 @@ class FilterController extends Controller
                     $query->whereHas('brand', function ($br) use ($brands) {
                         $br->where(function($q) use ($brands) {
                             foreach ($brands as $brand) {
-                                $q->orWhere('name', 'ILIKE', $brand);
+                                $q->orWhereRaw('LOWER(name) = ?', [strtolower($brand)]);
                             }
                         });
                     });
