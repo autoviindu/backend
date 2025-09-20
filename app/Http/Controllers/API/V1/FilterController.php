@@ -41,7 +41,8 @@ class FilterController extends Controller
         return [
             'id' => $variant->id,
             'car_id' => $variant->car_id,
-            'varient_name' => $variant->varient_name,
+            'variant_name' => $variant->variant_name,
+            'varient_name' => $variant->variant_name, // Keep for backward compatibility
             'price' => $variant->price,
             'is_available_in_nepal' => $variant->is_available_in_nepal,
             'chassis_spec' => optional($variant->CarChassisSpec)?->makeHidden(['created_at', 'updated_at']),
@@ -301,6 +302,8 @@ class FilterController extends Controller
             'highestPrice' => $highestPrice,
             'lowestPrice' => $lowestPrice,
             'car_variants' => $carVariants,
+            'variant_selection_enabled' => $carVariants->count() > 1, // Enable selection only if multiple variants
+            'default_variant_id' => $carVariants->first()?->id, // Default to first variant
             'warranty_and_services' => $warranty_and_services,
             'featured_cars' => $featuredCars,
             'similar_cars' => $similarCars,
@@ -441,7 +444,7 @@ class FilterController extends Controller
                 'variants' => $car->carVarients->map(function ($variant) {
                     return [
                         'id' => $variant->id,
-                        'name' => $variant->variant_name ?? $variant->name ?? 'Variant',
+                        'name' => $variant->variant_name,
                         'price' => $variant->price,
                     ];
                 })->values(),
