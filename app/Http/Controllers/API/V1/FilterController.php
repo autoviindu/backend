@@ -1422,13 +1422,14 @@ class FilterController extends Controller
      */
     public function getFilteredUsedCars(Request $request): JsonResponse
     {
-        Log::info('Used car filter API called', [
-            'filters' => $request->all(),
-        ]);
-        
-        $cacheKey = $this->generateUsedCarCacheKey($request);
-        
-        return Cache::remember($cacheKey, 300, function () use ($request) {
+        try {
+            Log::info('Used car filter API called', [
+                'filters' => $request->all(),
+            ]);
+            
+            // Temporarily disable cache for debugging
+            // $cacheKey = $this->generateUsedCarCacheKey($request);
+            // return Cache::remember($cacheKey, 300, function () use ($request) {
             $query = UsedCars::with([
                 'brand:id,name,logo_path',
                 'bodyType:id,type,icon',
@@ -1468,11 +1469,7 @@ class FilterController extends Controller
                     $query->whereIn('brand_id', $brands);
                 } else {
                     $query->whereHas('brand', function ($br) use ($brands) {
-                        $br->where(function($q) use ($brands) {
-                            foreach ($brands as $brand) {
-                                $q->orWhereRaw('LOWER(name) = ?', [strtolower($brand)]);
-                            }
-                        });
+                        $br->whereIn('name', $brands);
                     });
                 }
             }
@@ -1703,7 +1700,21 @@ class FilterController extends Controller
                     'appliedCount' => $this->countAppliedFilters($request),
                 ],
             ]);
-        });
+            // });
+        } catch (\Exception $e) {
+            Log::error('Used car filter error', [
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
+                'filters' => $request->all()
+            ]);
+            
+            return response()->json([
+                'error' => 'Internal server error',
+                'message' => $e->getMessage(),
+                'cars' => [],
+                'total' => 0
+            ], 500);
+        }
     }
 
     /**
