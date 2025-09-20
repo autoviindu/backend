@@ -1011,6 +1011,7 @@ class FilterController extends Controller
         // Clear all filter-related caches
         $cacheKeys = [
             'filtered_cars_*',
+            'filtered_used_cars_*',
             'new_car_filter_options',
             'used_car_filter_options'
         ];
@@ -1033,7 +1034,8 @@ class FilterController extends Controller
     {
         return [
             'cache_driver' => config('cache.default'),
-            'filter_cache_ttl' => 300, // 5 minutes
+            'new_car_filter_cache_ttl' => 300, // 5 minutes
+            'used_car_filter_cache_ttl' => 300, // 5 minutes
             'options_cache_ttl' => 1800, // 30 minutes
             'last_cleared' => Cache::get('filter_cache_last_cleared', 'Never')
         ];
@@ -1424,14 +1426,18 @@ class FilterController extends Controller
             'filters' => $request->all(),
         ]);
         
-        $query = UsedCars::with([
-            'brand:id,name,logo_path',
-            'bodyType:id,type,icon',
-            'images' => function($q) {
-                $q->where('media_type', 'photo')->orderBy('sort_order');
-            },
-            'seller:id,used_car_id,seller_type,display_name,primary_contact_person,city,state_province,average_rating,verified_seller'
-        ])->where('status', 'active'); // Only show active used cars
+        // Generate cache key for used cars
+        $cacheKey = $this->generateUsedCarCacheKey($request);
+        
+        return Cache::remember($cacheKey, 300, function () use ($request) {
+            $query = UsedCars::with([
+                'brand:id,name,logo_path',
+                'bodyType:id,type,icon',
+                'images' => function($q) {
+                    $q->where('media_type', 'photo')->orderBy('sort_order');
+                },
+                'seller:id,used_car_id,seller_type,display_name,primary_contact_person,city,state_province,average_rating,verified_seller'
+            ])->where('status', 'active'); // Only show active used cars
 
         // Search Filter
         if ($request->filled('search')) {
@@ -1458,11 +1464,7 @@ class FilterController extends Controller
             
             if (!empty($brands)) {
                 $query->whereHas('brand', function ($br) use ($brands) {
-                    $br->where(function($q) use ($brands) {
-                        foreach ($brands as $brand) {
-                            $q->orWhere('name', 'ILIKE', $brand);
-                        }
-                    });
+                    $br->whereIn('name', $brands);
                 });
             }
         }
@@ -1676,21 +1678,72 @@ class FilterController extends Controller
             ];
         });
 
-        return response()->json([
-            'cars' => $formattedCars,
-            'data' => $formattedCars, // Alias for frontend compatibility
-            'total' => $cars->total(),
-            'current_page' => $cars->currentPage(),
-            'last_page' => $cars->lastPage(),
-            'per_page' => $cars->perPage(),
-            'from' => $cars->firstItem(),
-            'to' => $cars->lastItem(),
-            'page' => $cars->currentPage(),
-            'totalPages' => $cars->lastPage(),
-            'perPage' => $cars->perPage(),
-            'filters' => [
-                'appliedCount' => $this->countAppliedFilters($request),
-            ],
-        ]);
+            return response()->json([
+                'cars' => $formattedCars,
+                'data' => $formattedCars, // Alias for frontend compatibility
+                'total' => $cars->total(),
+                'current_page' => $cars->currentPage(),
+                'last_page' => $cars->lastPage(),
+                'per_page' => $cars->perPage(),
+                'from' => $cars->firstItem(),
+                'to' => $cars->lastItem(),
+                'page' => $cars->currentPage(),
+                'totalPages' => $cars->lastPage(),
+                'perPage' => $cars->perPage(),
+                'filters' => [
+                    'appliedCount' => $this->countAppliedFilters($request),
+                ],
+            ]);
+        });
+    }
+
+    /**
+     * Generate cache key for used cars filtering
+     */
+    private function generateUsedCarCacheKey(Request $request): string
+    {
+        $filters = [];
+        
+        // Filter fields specific to used cars
+        $filterFields = [
+            'search', 'brand', 'body_type', 'fuel_type', 'transmission', 
+            'year', 'province', 'sort_by', 'sort_order'
+        ];
+        
+        foreach ($filterFields as $field) {
+            if ($request->filled($field)) {
+                $value = $request->get($field);
+                if (is_array($value)) {
+                    sort($value);
+                    $filters[$field] = implode(',', $value);
+                } else {
+                    $filters[$field] = (string) $value;
+                }
+            }
+        }
+        
+        // Price range
+        if ($request->filled('min_price')) {
+            $filters['min_price'] = (string) $request->get('min_price');
+        }
+        if ($request->filled('max_price')) {
+            $filters['max_price'] = (string) $request->get('max_price');
+        }
+        
+        // Boolean filters
+        $booleanFilters = ['verified_only', 'autoviindu_verified', 'test_drive_available', 'loan_available', 'exchange_offer'];
+        foreach ($booleanFilters as $field) {
+            if ($request->has($field)) {
+                $filters[$field] = $request->get($field) ? '1' : '0';
+            }
+        }
+        
+        // Pagination
+        $filters['per_page'] = (string) $request->get('per_page', 12);
+        $filters['page'] = (string) $request->get('page', 1);
+        
+        ksort($filters);
+        $keyData = json_encode($filters);
+        return 'filtered_used_cars_' . md5($keyData);
     }
 }
