@@ -109,8 +109,12 @@ class StoreCarRequest extends FormRequest
                         if (empty($variant['variant_name'])) {
                             $validator->errors()->add("variants.{$index}.variant_name", 'Variant name is required.');
                         }
-                        if (empty($variant['powertrain_id'])) {
-                            $validator->errors()->add("variants.{$index}.powertrain_id", 'Powertrain selection is required for each variant.');
+                        // Validate fuel_type and powertrain_name instead of powertrain_id
+                        if (empty($variant['fuel_type'])) {
+                            $validator->errors()->add("variants.{$index}.fuel_type", 'Fuel type is required for each variant.');
+                        }
+                        if (empty($variant['powertrain_name'])) {
+                            $validator->errors()->add("variants.{$index}.powertrain_name", 'Transmission type is required for each variant.');
                         }
                         if (!isset($variant['price']) || !is_numeric($variant['price']) || $variant['price'] < 0) {
                             $validator->errors()->add("variants.{$index}.price", 'Valid price is required for each variant.');

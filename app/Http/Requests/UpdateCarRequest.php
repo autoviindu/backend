@@ -112,8 +112,12 @@ class UpdateCarRequest extends FormRequest
                                 $validator->errors()->add("variants.{$index}.variant_name", 'Variant name cannot be empty.');
                             }
                             
-                            if (isset($variant['powertrain_id']) && empty($variant['powertrain_id'])) {
-                                $validator->errors()->add("variants.{$index}.powertrain_id", 'Powertrain selection is required for each variant.');
+                            // Validate fuel_type and powertrain_name instead of powertrain_id
+                            if (isset($variant['fuel_type']) && empty($variant['fuel_type'])) {
+                                $validator->errors()->add("variants.{$index}.fuel_type", 'Fuel type is required for each variant.');
+                            }
+                            if (isset($variant['powertrain_name']) && empty($variant['powertrain_name'])) {
+                                $validator->errors()->add("variants.{$index}.powertrain_name", 'Transmission type is required for each variant.');
                             }
                             
                             if (isset($variant['price']) && (!is_numeric($variant['price']) || $variant['price'] < 0)) {

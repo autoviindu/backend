@@ -65,6 +65,7 @@ class FilterController extends Controller
                 ];
             })->values(),
             'fuel_type' => $variant->fuel_type ?? optional($variant->powertrain)?->fuel_type, // Use separate field first, fallback to powertrain
+            'powertrain_name' => $variant->powertrain_name ?? optional($variant->powertrain)?->transmission_type, // Use separate field first, fallback to powertrain
             'premium_features' => collect($variant->CarPremiumFeatureValue)->map(function ($pfv) {
                 $pf = $pfv->premiumFeature;
                 return [
@@ -1113,6 +1114,7 @@ class FilterController extends Controller
                 ->join('new_cars', 'car_variants.car_id', '=', 'new_cars.id')
                 ->select('car_variants.fuel_type as type', DB::raw('count(distinct new_cars.id) as count'))
                 ->whereNotNull('car_variants.fuel_type')
+                ->where('car_variants.fuel_type', '!=', '')
                 ->groupBy('car_variants.fuel_type')
                 ->having('count', '>', 0)
                 ->orderBy('car_variants.fuel_type')
@@ -1128,6 +1130,7 @@ class FilterController extends Controller
                 ->join('new_cars', 'car_variants.car_id', '=', 'new_cars.id')
                 ->select('car_variants.powertrain_name as name', DB::raw('count(distinct new_cars.id) as count'))
                 ->whereNotNull('car_variants.powertrain_name')
+                ->where('car_variants.powertrain_name', '!=', '')
                 ->groupBy('car_variants.powertrain_name')
                 ->having('count', '>', 0)
                 ->orderBy('car_variants.powertrain_name')
@@ -1144,6 +1147,7 @@ class FilterController extends Controller
             ->join('new_cars', 'car_variants.car_id', '=', 'new_cars.id')
             ->select('powertrains.transmission_type as type', DB::raw('count(distinct new_cars.id) as count'))
             ->whereNotNull('powertrains.transmission_type')
+            ->where('powertrains.transmission_type', '!=', '')
             ->groupBy('powertrains.transmission_type')
             ->having('count', '>', 0)
             ->orderBy('powertrains.transmission_type')
@@ -1199,6 +1203,7 @@ class FilterController extends Controller
                 ->join('new_cars', 'car_variants.car_id', '=', 'new_cars.id')
                 ->select('powertrains.transmission_type as type', DB::raw('count(distinct new_cars.id) as count'))
                 ->whereNotNull('powertrains.transmission_type')
+                ->where('powertrains.transmission_type', '!=', '')
                 ->groupBy('powertrains.transmission_type')
                 ->having('count', '>', 0)
                 ->orderBy('powertrains.transmission_type')

@@ -10,6 +10,7 @@ class Powertrain extends Model
 {
 
     protected $fillable = [
+        'fuel_type',
         'display_name',
         'engine_category',
         'displacement',

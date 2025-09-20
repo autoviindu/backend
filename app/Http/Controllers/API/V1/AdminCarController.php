@@ -739,18 +739,40 @@ class AdminCarController extends Controller
             if ($request->has('variants')) {
                 $variants = json_decode($request->input('variants'), true);
                 foreach ($variants as $variantIndex => $variantData) {
-                    // Ensure powertrain_id is provided (required by database)
-                    if (empty($variantData['powertrain_id'])) {
-                        throw new \Exception("Powertrain ID is required for variant: {$variantData['variant_name']}");
+                    // Handle powertrain_id - find or create based on fuel_type and powertrain_name
+                    $powertrainId = $variantData['powertrain_id'] ?? null;
+                    
+                    if (!$powertrainId && isset($variantData['fuel_type']) && isset($variantData['powertrain_name'])) {
+                        // Try to find existing powertrain or create a default one
+                        $powertrain = Powertrain::where('fuel_type', $variantData['fuel_type'])
+                            ->where('transmission_type', $variantData['powertrain_name'])
+                            ->first();
+                        
+                        if (!$powertrain) {
+                            // Create a basic powertrain record
+                            $powertrain = Powertrain::create([
+                                'fuel_type' => $variantData['fuel_type'],
+                                'transmission_type' => $variantData['powertrain_name'],
+                                'display_name' => $variantData['fuel_type'] . ' ' . $variantData['powertrain_name'],
+                                'engine_category' => $validated['engine_type'],
+                                'is_active' => true
+                            ]);
+                        }
+                        
+                        $powertrainId = $powertrain->id;
+                    }
+                    
+                    if (!$powertrainId) {
+                        throw new \Exception("Could not determine powertrain for variant: {$variantData['variant_name']}");
                     }
 
                     // Create the main variant record with enhanced fields
                     $variant = CarVarient::create([
                         'car_id' => $car->id,
                         'variant_name' => $variantData['variant_name'],
-                        'powertrain_id' => $variantData['powertrain_id'], // Required field
-                        'fuel_type' => $variantData['fuel_type'] ?? null, // New separate field
-                        'powertrain_name' => $variantData['powertrain_name'] ?? null, // New separate field
+                        'powertrain_id' => $powertrainId,
+                        'fuel_type' => $variantData['fuel_type'] ?? null,
+                        'powertrain_name' => $variantData['powertrain_name'] ?? null,
                         'price' => $variantData['price'],
                         'is_available_in_nepal' => (bool)$variantData['is_available_in_nepal'],
                         'sku' => $variantData['sku'] ?? null,
@@ -936,19 +958,62 @@ public function update(UpdateCarRequest $request, $id)
                 if (isset($variantData['id'])) {
                     // Update existing variant
                     $variant = CarVarient::findOrFail($variantData['id']);
-                    $variant->update([
+                    
+                    // Handle powertrain_id for updates
+                    $updateData = [
                         'variant_name' => $variantData['variant_name'],
                         'fuel_type' => $variantData['fuel_type'] ?? null,
                         'powertrain_name' => $variantData['powertrain_name'] ?? null,
                         'price' => $variantData['price'],
                         'is_available_in_nepal' => (bool)$variantData['is_available_in_nepal'],
-                    ]);
+                    ];
+                    
+                    // Update powertrain_id if fuel_type or powertrain_name changed
+                    if (isset($variantData['fuel_type']) && isset($variantData['powertrain_name'])) {
+                        $powertrain = Powertrain::where('fuel_type', $variantData['fuel_type'])
+                            ->where('transmission_type', $variantData['powertrain_name'])
+                            ->first();
+                        
+                        if (!$powertrain) {
+                            $powertrain = Powertrain::create([
+                                'fuel_type' => $variantData['fuel_type'],
+                                'transmission_type' => $variantData['powertrain_name'],
+                                'display_name' => $variantData['fuel_type'] . ' ' . $variantData['powertrain_name'],
+                                'engine_category' => $car->car_type,
+                                'is_active' => true
+                            ]);
+                        }
+                        
+                        $updateData['powertrain_id'] = $powertrain->id;
+                    }
+                    
+                    $variant->update($updateData);
                 } else {
                     // Create new variant (if needed)
+                    $powertrainId = $variantData['powertrain_id'] ?? null;
+                    
+                    if (!$powertrainId && isset($variantData['fuel_type']) && isset($variantData['powertrain_name'])) {
+                        $powertrain = Powertrain::where('fuel_type', $variantData['fuel_type'])
+                            ->where('transmission_type', $variantData['powertrain_name'])
+                            ->first();
+                        
+                        if (!$powertrain) {
+                            $powertrain = Powertrain::create([
+                                'fuel_type' => $variantData['fuel_type'],
+                                'transmission_type' => $variantData['powertrain_name'],
+                                'display_name' => $variantData['fuel_type'] . ' ' . $variantData['powertrain_name'],
+                                'engine_category' => $car->car_type,
+                                'is_active' => true
+                            ]);
+                        }
+                        
+                        $powertrainId = $powertrain->id;
+                    }
+                    
                     CarVarient::create([
                         'car_id' => $car->id,
                         'variant_name' => $variantData['variant_name'],
-                        'powertrain_id' => $variantData['powertrain_id'],
+                        'powertrain_id' => $powertrainId,
                         'fuel_type' => $variantData['fuel_type'] ?? null,
                         'powertrain_name' => $variantData['powertrain_name'] ?? null,
                         'price' => $variantData['price'],
