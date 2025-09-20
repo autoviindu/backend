@@ -1082,23 +1082,29 @@ class FilterController extends Controller
     public function getNewCarFilterOptions(): JsonResponse
     {
         return Cache::remember('new_car_filter_options', 1800, function () {
-            // Get brands with new car counts using optimized query
-            $brands = Brand::select('id', 'name', 'logo_path', 'total_new_cars as count')
+            // Get brands with new car counts using dynamic query
+            $brands = Brand::select('id', 'name', 'logo_path')
                 ->where('is_active', true)
-                ->where('total_new_cars', '>', 0)
+                ->withCount(['cars' => function ($query) {
+                    // Count only active new cars
+                }])
+                ->having('cars_count', '>', 0)
                 ->orderBy('name')
                 ->get()
                 ->map(fn($brand) => [
                     'id' => $brand->id,
                     'name' => $brand->name,
                     'logo' => $brand->logo_path ? asset('storage/' . $brand->logo_path) : null,
-                    'count' => $brand->count
+                    'count' => $brand->cars_count
                 ]);
 
-            // Get body types with new car counts using optimized query
-            $bodyTypes = BodyType::select('id', 'type', 'icon', 'total_new_cars as count')
+            // Get body types with new car counts using dynamic query
+            $bodyTypes = BodyType::select('id', 'type', 'icon')
                 ->where('is_active', true)
-                ->where('total_new_cars', '>', 0)
+                ->withCount(['cars' => function ($query) {
+                    // Count only active new cars
+                }])
+                ->having('cars_count', '>', 0)
                 ->orderBy('sort_order')
                 ->orderBy('type')
                 ->get()
@@ -1106,7 +1112,7 @@ class FilterController extends Controller
                     'id' => $bodyType->id,
                     'type' => $bodyType->type,
                     'icon' => $bodyType->icon,
-                    'count' => $bodyType->count
+                    'count' => $bodyType->cars_count
                 ]);
 
             // Get fuel types with counts using separate fuel_type field
@@ -1262,136 +1268,148 @@ class FilterController extends Controller
      */
     public function getUsedCarFilterOptions(): JsonResponse
     {
-        // Get brands with used car counts (dynamic count from relationship)
-        $brands = Brand::select('id', 'name', 'logo_path')
-            ->where('is_active', true)
-            ->withCount(['usedCars' => function ($query) {
-                $query->where('status', 'active');
-            }])
-            ->having('used_cars_count', '>', 0)
-            ->orderBy('name')
-            ->get()
-            ->map(function ($brand) {
-                return [
-                    'id' => $brand->id,
-                    'name' => $brand->name,
-                    'logo' => $brand->logo_path ? url('storage/' . $brand->logo_path) : null,
-                    'count' => $brand->used_cars_count
-                ];
-            });
+        return Cache::remember('used_car_filter_options', 1800, function () {
+            // Get brands with used car counts (dynamic count from relationship)
+            $brands = Brand::select('id', 'name', 'logo_path')
+                ->where('is_active', true)
+                ->withCount(['usedCars' => function ($query) {
+                    $query->where('status', 'active');
+                }])
+                ->having('used_cars_count', '>', 0)
+                ->orderBy('name')
+                ->get()
+                ->map(function ($brand) {
+                    return [
+                        'id' => $brand->id,
+                        'name' => $brand->name,
+                        'logo' => $brand->logo_path ? url('storage/' . $brand->logo_path) : null,
+                        'count' => $brand->used_cars_count
+                    ];
+                });
 
-        // Get body types with used car counts (dynamic count from relationship)
-        $bodyTypes = BodyType::select('id', 'type', 'icon')
-            ->where('is_active', true)
-            ->withCount(['usedCars' => function ($query) {
-                $query->where('status', 'active');
-            }])
-            ->having('used_cars_count', '>', 0)
-            ->orderBy('sort_order')
-            ->orderBy('type')
-            ->get()
-            ->map(function ($bodyType) {
-                return [
-                    'id' => $bodyType->id,
-                    'type' => $bodyType->type,
-                    'icon' => $bodyType->icon,
-                    'count' => $bodyType->used_cars_count
-                ];
-            });
+            // Get body types with used car counts (dynamic count from relationship)
+            $bodyTypes = BodyType::select('id', 'type', 'icon')
+                ->where('is_active', true)
+                ->withCount(['usedCars' => function ($query) {
+                    $query->where('status', 'active');
+                }])
+                ->having('used_cars_count', '>', 0)
+                ->orderBy('sort_order')
+                ->orderBy('type')
+                ->get()
+                ->map(function ($bodyType) {
+                    return [
+                        'id' => $bodyType->id,
+                        'type' => $bodyType->type,
+                        'icon' => $bodyType->icon,
+                        'count' => $bodyType->used_cars_count
+                    ];
+                });
 
-        // Get fuel types with counts from used cars
-        $fuelTypes = UsedCars::select('fuel_type as type', DB::raw('count(*) as count'))
-            ->whereNotNull('fuel_type')
-            ->groupBy('fuel_type')
-            ->having('count', '>', 0)
-            ->orderBy('fuel_type')
-            ->get()
-            ->map(function ($fuelType) {
-                return [
-                    'id' => $fuelType->type,
-                    'type' => $fuelType->type,
-                    'count' => $fuelType->count
-                ];
-            });
+            // Get fuel types with counts from used cars
+            $fuelTypes = UsedCars::select('fuel_type as type', DB::raw('count(*) as count'))
+                ->where('status', 'active')
+                ->whereNotNull('fuel_type')
+                ->where('fuel_type', '!=', '')
+                ->groupBy('fuel_type')
+                ->having('count', '>', 0)
+                ->orderBy('fuel_type')
+                ->get()
+                ->map(function ($fuelType) {
+                    return [
+                        'id' => $fuelType->type,
+                        'type' => $fuelType->type,
+                        'count' => $fuelType->count
+                    ];
+                });
 
-        // Get transmission types with counts from used cars
-        $transmissions = UsedCars::select('transmission_type as type', DB::raw('count(*) as count'))
-            ->whereNotNull('transmission_type')
-            ->groupBy('transmission_type')
-            ->having('count', '>', 0)
-            ->orderBy('transmission_type')
-            ->get()
-            ->map(function ($transmission) {
-                return [
-                    'id' => $transmission->type,
-                    'type' => $transmission->type,
-                    'count' => $transmission->count
-                ];
-            });
+            // Get transmission types with counts from used cars
+            $transmissions = UsedCars::select('transmission_type as type', DB::raw('count(*) as count'))
+                ->where('status', 'active')
+                ->whereNotNull('transmission_type')
+                ->where('transmission_type', '!=', '')
+                ->groupBy('transmission_type')
+                ->having('count', '>', 0)
+                ->orderBy('transmission_type')
+                ->get()
+                ->map(function ($transmission) {
+                    return [
+                        'id' => $transmission->type,
+                        'type' => $transmission->type,
+                        'count' => $transmission->count
+                    ];
+                });
 
-        // Get years with counts from used cars
-        $years = UsedCars::select('manufacture_year as year', DB::raw('count(*) as count'))
-            ->whereNotNull('manufacture_year')
-            ->groupBy('manufacture_year')
-            ->having('count', '>', 0)
-            ->orderBy('manufacture_year', 'desc')
-            ->get()
-            ->map(function ($year) {
-                return [
-                    'year' => $year->year,
-                    'count' => $year->count
-                ];
-            });
+            // Get years with counts from used cars
+            $years = UsedCars::select('manufacture_year as year', DB::raw('count(*) as count'))
+                ->where('status', 'active')
+                ->whereNotNull('manufacture_year')
+                ->groupBy('manufacture_year')
+                ->having('count', '>', 0)
+                ->orderBy('manufacture_year', 'desc')
+                ->get()
+                ->map(function ($year) {
+                    return [
+                        'year' => $year->year,
+                        'count' => $year->count
+                    ];
+                });
 
-        // Get provinces with counts from used cars
-        $provinces = UsedCars::select('registration_province as name', DB::raw('count(*) as count'))
-            ->whereNotNull('registration_province')
-            ->groupBy('registration_province')
-            ->having('count', '>', 0)
-            ->orderBy('registration_province')
-            ->get()
-            ->map(function ($province) {
-                return [
-                    'name' => $province->name,
-                    'count' => $province->count
-                ];
-            });
+            // Get provinces with counts from used cars
+            $provinces = UsedCars::select('registration_province as name', DB::raw('count(*) as count'))
+                ->where('status', 'active')
+                ->whereNotNull('registration_province')
+                ->where('registration_province', '!=', '')
+                ->groupBy('registration_province')
+                ->having('count', '>', 0)
+                ->orderBy('registration_province')
+                ->get()
+                ->map(function ($province) {
+                    return [
+                        'name' => $province->name,
+                        'count' => $province->count
+                    ];
+                });
 
-        // Get price ranges from used cars
-        $priceStats = UsedCars::select(
-                DB::raw('MIN(asking_price) as min'),
-                DB::raw('MAX(asking_price) as max'),
-                DB::raw('AVG(asking_price) as avg')
-            )
-            ->whereNotNull('asking_price')
-            ->where('asking_price', '>', 0)
-            ->first();
+            // Get price ranges from used cars
+            $priceStats = UsedCars::select(
+                    DB::raw('MIN(asking_price) as min'),
+                    DB::raw('MAX(asking_price) as max'),
+                    DB::raw('AVG(asking_price) as avg')
+                )
+                ->where('status', 'active')
+                ->whereNotNull('asking_price')
+                ->where('asking_price', '>', 0)
+                ->first();
 
-        $priceRanges = [
-            'min' => $priceStats->min ?? 0,
-            'max' => $priceStats->max ?? 5000000,
-            'popular' => [
-                ['label' => 'Under 10L', 'min' => 0, 'max' => 1000000],
-                ['label' => '10L - 20L', 'min' => 1000000, 'max' => 2000000],
-                ['label' => '20L - 30L', 'min' => 2000000, 'max' => 3000000],
-                ['label' => 'Above 30L', 'min' => 3000000, 'max' => 10000000],
-            ]
-        ];
+            $priceRanges = [
+                'min' => $priceStats->min ?? 0,
+                'max' => $priceStats->max ?? 5000000,
+                'popular' => [
+                    ['label' => 'Under 10L', 'min' => 0, 'max' => 1000000],
+                    ['label' => '10L - 20L', 'min' => 1000000, 'max' => 2000000],
+                    ['label' => '20L - 30L', 'min' => 2000000, 'max' => 3000000],
+                    ['label' => 'Above 30L', 'min' => 3000000, 'max' => 10000000],
+                ]
+            ];
 
-        return response()->json([
-            'brands' => $brands,
-            'bodyTypes' => $bodyTypes,
-            'fuelTypes' => $fuelTypes,
-            'transmissions' => $transmissions,
-            'years' => $years,
-            'provinces' => $provinces,
-            'priceRanges' => $priceRanges,
-            'stats' => [
-                'total_cars' => UsedCars::count(),
-                'total_brands' => $brands->count(),
-                'total_body_types' => $bodyTypes->count(),
-            ]
-        ]);
+            return response()->json([
+                'brands' => $brands,
+                'bodyTypes' => $bodyTypes,
+                'body_types' => $bodyTypes, // Alias for frontend compatibility
+                'fuelTypes' => $fuelTypes,
+                'fuel_types' => $fuelTypes, // Alias for frontend compatibility
+                'transmissions' => $transmissions,
+                'years' => $years,
+                'provinces' => $provinces,
+                'priceRanges' => $priceRanges,
+                'stats' => [
+                    'total_cars' => UsedCars::where('status', 'active')->count(),
+                    'total_brands' => $brands->count(),
+                    'total_body_types' => $bodyTypes->count(),
+                ]
+            ]);
+        });
     }
 
     /**
@@ -1405,8 +1423,12 @@ class FilterController extends Controller
         
         $query = UsedCars::with([
             'brand:id,name,logo_path',
-            'bodyType:id,type,icon'
-        ]);
+            'bodyType:id,type,icon',
+            'images' => function($q) {
+                $q->where('media_type', 'photo')->orderBy('sort_order');
+            },
+            'seller:id,used_car_id,seller_type,display_name,primary_contact_person,city,state_province,average_rating,verified_seller'
+        ])->where('status', 'active'); // Only show active used cars
 
         // Search Filter
         if ($request->filled('search')) {
@@ -1523,11 +1545,14 @@ class FilterController extends Controller
 
         // Verification Filters
         if ($request->filled('verified_only') && $request->verified_only === 'true') {
-            $query->where('verified_seller', true);
+            $query->whereHas('seller', function($q) {
+                $q->where('verified_seller', true);
+            });
         }
         
         if ($request->filled('autoviindu_verified') && $request->autoviindu_verified === 'true') {
-            $query->where('is_verified', true);
+            $query->where('odometer_verified', true)
+                  ->where('accident_free', true);
         }
 
         // Feature Filters
@@ -1573,13 +1598,24 @@ class FilterController extends Controller
         }
 
         // Pagination
-        $perPage = $request->get('limit', $request->get('per_page', 12));
+        $perPage = min($request->get('limit', $request->get('per_page', 12)), 50);
         $page = $request->get('page', 1);
         
         $cars = $query->paginate($perPage, ['*'], 'page', $page);
 
         // Format data for frontend
         $formattedCars = $cars->getCollection()->map(function ($car) {
+            // Get primary image or first available image
+            $primaryImage = $car->images->where('is_primary', true)->first();
+            $firstImage = $car->images->first();
+            $imageUrl = null;
+            
+            if ($primaryImage && $primaryImage->file_path) {
+                $imageUrl = url('storage/' . $primaryImage->file_path);
+            } elseif ($firstImage && $firstImage->file_path) {
+                $imageUrl = url('storage/' . $firstImage->file_path);
+            }
+            
             return [
                 'id' => $car->id,
                 'brand' => $car->brand?->name ?? 'Unknown Brand',
@@ -1589,33 +1625,59 @@ class FilterController extends Controller
                 'year' => $car->manufacture_year,
                 'registration_year' => $car->registration_year,
                 'price' => $car->asking_price,
+                'askingPrice' => $car->asking_price, // Alias for frontend compatibility
                 'formatted_price' => '₹' . number_format($car->asking_price, 0, '.', ','),
                 'negotiable' => $car->negotiable,
                 'bodyType' => $car->bodyType?->type ?? '',
                 'fuelType' => $car->fuel_type,
-                'transmission' => $car->transmission,
+                'transmission' => $car->transmission_type,
+                'condition' => 'used',
+                'odometer' => $car->odometer_reading,
                 'odometer_reading' => $car->odometer_reading,
-                'formatted_mileage' => number_format($car->odometer_reading, 0, '.', ',') . ' km',
+                'odometerText' => number_format($car->odometer_reading ?? 0, 0, '.', ',') . ' km',
+                'formatted_mileage' => number_format($car->odometer_reading ?? 0, 0, '.', ',') . ' km',
+                'owners' => $car->number_of_owners,
                 'number_of_owners' => $car->number_of_owners,
+                'ownersText' => ($car->number_of_owners ?? 1) . ' Owner' . (($car->number_of_owners ?? 1) > 1 ? 's' : ''),
                 'registration_province' => $car->registration_province,
-                'color' => $car->color,
-                'seller_type' => $car->seller_type,
+                'location' => $car->registration_province,
+                'color' => $car->exterior_color,
+                'seller_type' => $car->seller?->seller_type ?? 'Individual',
+                'sellerType' => $car->seller?->seller_type ?? 'Individual',
                 'location_details' => $car->location_details,
-                'verified_seller' => (bool) $car->verified_seller,
-                'is_verified' => (bool) $car->is_verified,
+                'verified_seller' => (bool) ($car->seller?->verified_seller ?? false),
+                'verifiedSeller' => (bool) ($car->seller?->verified_seller ?? false),
+                'is_verified' => (bool) ($car->odometer_verified && $car->accident_free),
+                'autoViinduVerified' => (bool) ($car->odometer_verified && $car->accident_free),
                 'is_featured' => (bool) $car->is_featured,
+                'isFeatured' => (bool) $car->is_featured,
                 'test_drive_available' => (bool) $car->test_drive_available,
+                'testDriveAvailable' => (bool) $car->test_drive_available,
                 'loan_available' => (bool) $car->loan_available,
+                'loanAvailable' => (bool) $car->loan_available,
                 'exchange_offer' => (bool) $car->exchange_offer,
-                'images' => $car->photos ? (is_array($car->photos) ? $car->photos : json_decode($car->photos, true)) : [],
+                'exchangeOffer' => (bool) $car->exchange_offer,
+                'images' => $imageUrl ? [$imageUrl] : ['/images/default-car.jpg'],
+                'image_url' => $imageUrl ?? '/images/default-car.jpg',
+                'primary_image_url' => $imageUrl ?? '/images/default-car.jpg',
+                'slug' => $car->slug ?? strtolower($car->brand?->name . '-' . $car->model . '-' . $car->id),
                 'created_at' => $car->created_at ? $car->created_at->format('M d, Y') : null,
+                'publishedAt' => $car->created_at ? $car->created_at->format('M d, Y') : null,
                 'status' => $car->status,
+                'dealQuality' => $car->deal_quality,
+                'accidentFree' => (bool) $car->accident_free,
             ];
         });
 
         return response()->json([
             'cars' => $formattedCars,
+            'data' => $formattedCars, // Alias for frontend compatibility
             'total' => $cars->total(),
+            'current_page' => $cars->currentPage(),
+            'last_page' => $cars->lastPage(),
+            'per_page' => $cars->perPage(),
+            'from' => $cars->firstItem(),
+            'to' => $cars->lastItem(),
             'page' => $cars->currentPage(),
             'totalPages' => $cars->lastPage(),
             'perPage' => $cars->perPage(),

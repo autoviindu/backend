@@ -261,9 +261,11 @@ Route::prefix('v1')->group(function () {
     
     // Used Cars Filter Options (with counts specific to used cars)  
     Route::get('/used-cars/filter-options', [FilterController::class, 'getUsedCarFilterOptions']);
+    Route::get('/used-cars/filters', [FilterController::class, 'getUsedCarFilterOptions']); // Alias for frontend compatibility
     
     // Used Cars Filtering API
     Route::get('/used-cars/filtered', [FilterController::class, 'getFilteredUsedCars']);
+    Route::get('/used-cars', [FilterController::class, 'getFilteredUsedCars']); // Alias for frontend compatibility
     
     // Filter options endpoints needed by frontend (public access for filtering)
     Route::get('/admin/body-types', [AdminCarController::class, 'getBodyTypes']);
