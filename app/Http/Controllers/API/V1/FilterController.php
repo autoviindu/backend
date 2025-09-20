@@ -1468,7 +1468,11 @@ class FilterController extends Controller
                     $query->whereIn('brand_id', $brands);
                 } else {
                     $query->whereHas('brand', function ($br) use ($brands) {
-                        $br->whereIn(DB::raw('LOWER(name)'), array_map('strtolower', $brands));
+                        $br->where(function($q) use ($brands) {
+                            foreach ($brands as $brand) {
+                                $q->orWhere('name', 'ILIKE', $brand);
+                            }
+                        });
                     });
                 }
             }
