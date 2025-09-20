@@ -1426,18 +1426,22 @@ class FilterController extends Controller
             'filters' => $request->all(),
         ]);
         
-        // Generate cache key for used cars
-        $cacheKey = $this->generateUsedCarCacheKey($request);
+        // Temporarily disable cache for debugging
+        // $cacheKey = $this->generateUsedCarCacheKey($request);
+        // return Cache::remember($cacheKey, 300, function () use ($request) {
+        $query = UsedCars::with([
+            'brand:id,name,logo_path',
+            'bodyType:id,type,icon',
+            'images' => function($q) {
+                $q->where('media_type', 'photo')->orderBy('sort_order');
+            },
+            'seller:id,used_car_id,seller_type,display_name,primary_contact_person,city,state_province,average_rating,verified_seller'
+        ])->where('status', 'active'); // Only show active used cars
         
-        return Cache::remember($cacheKey, 300, function () use ($request) {
-            $query = UsedCars::with([
-                'brand:id,name,logo_path',
-                'bodyType:id,type,icon',
-                'images' => function($q) {
-                    $q->where('media_type', 'photo')->orderBy('sort_order');
-                },
-                'seller:id,used_car_id,seller_type,display_name,primary_contact_person,city,state_province,average_rating,verified_seller'
-            ])->where('status', 'active'); // Only show active used cars
+        Log::info('Initial query count', [
+            'total_used_cars' => UsedCars::count(),
+            'active_used_cars' => UsedCars::where('status', 'active')->count()
+        ]);
 
         // Search Filter
         if ($request->filled('search')) {
@@ -1462,10 +1466,22 @@ class FilterController extends Controller
             }
             $brands = array_filter($brands);
             
+            Log::info('Brand filter debug', [
+                'original_param' => $brandParam,
+                'processed_brands' => $brands,
+                'brands_count' => count($brands)
+            ]);
+            
             if (!empty($brands)) {
                 $query->whereHas('brand', function ($br) use ($brands) {
                     $br->whereIn('name', $brands);
                 });
+                
+                // Debug: Log the SQL query
+                Log::info('Brand filter SQL', [
+                    'sql' => $query->toSql(),
+                    'bindings' => $query->getBindings()
+                ]);
             }
         }
 
@@ -1678,23 +1694,23 @@ class FilterController extends Controller
             ];
         });
 
-            return response()->json([
-                'cars' => $formattedCars,
-                'data' => $formattedCars, // Alias for frontend compatibility
-                'total' => $cars->total(),
-                'current_page' => $cars->currentPage(),
-                'last_page' => $cars->lastPage(),
-                'per_page' => $cars->perPage(),
-                'from' => $cars->firstItem(),
-                'to' => $cars->lastItem(),
-                'page' => $cars->currentPage(),
-                'totalPages' => $cars->lastPage(),
-                'perPage' => $cars->perPage(),
-                'filters' => [
-                    'appliedCount' => $this->countAppliedFilters($request),
-                ],
-            ]);
-        });
+        return response()->json([
+            'cars' => $formattedCars,
+            'data' => $formattedCars, // Alias for frontend compatibility
+            'total' => $cars->total(),
+            'current_page' => $cars->currentPage(),
+            'last_page' => $cars->lastPage(),
+            'per_page' => $cars->perPage(),
+            'from' => $cars->firstItem(),
+            'to' => $cars->lastItem(),
+            'page' => $cars->currentPage(),
+            'totalPages' => $cars->lastPage(),
+            'perPage' => $cars->perPage(),
+            'filters' => [
+                'appliedCount' => $this->countAppliedFilters($request),
+            ],
+        ]);
+        // });
     }
 
     /**
