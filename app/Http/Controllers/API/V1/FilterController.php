@@ -1446,7 +1446,7 @@ class FilterController extends Controller
             });
         }
 
-        // Brand Filter
+        // Brand Filter - Case insensitive matching
         if ($request->filled('brand')) {
             $brandParam = $request->brand;
             if (is_array($brandParam)) {
@@ -1458,7 +1458,11 @@ class FilterController extends Controller
             
             if (!empty($brands)) {
                 $query->whereHas('brand', function ($br) use ($brands) {
-                    $br->whereIn('name', $brands);
+                    $br->where(function($q) use ($brands) {
+                        foreach ($brands as $brand) {
+                            $q->orWhere('name', 'ILIKE', $brand);
+                        }
+                    });
                 });
             }
         }
