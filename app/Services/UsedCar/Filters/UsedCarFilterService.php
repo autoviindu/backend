@@ -405,7 +405,6 @@ class UsedCarFilterService
             $query->where(function ($q) use ($search) {
                 $q->where('model', 'like', "%{$search}%")
                   ->orWhere('variant', 'like', "%{$search}%")
-                  ->orWhere('brand', 'like', "%{$search}%")
                   ->orWhereHas('brandRelation', function ($br) use ($search) {
                       $br->where('name', 'like', "%{$search}%");
                   })
@@ -437,11 +436,8 @@ class UsedCarFilterService
                 if ($allNumeric) {
                     $query->whereIn('brand_id', $brands);
                 } else {
-                    $query->where(function ($q) use ($brands) {
-                        $q->whereIn('brand', $brands)
-                          ->orWhereHas('brandRelation', function ($br) use ($brands) {
-                              $br->whereIn('name', $brands);
-                          });
+                    $query->whereHas('brandRelation', function ($br) use ($brands) {
+                        $br->whereIn('name', $brands);
                     });
                 }
             }
