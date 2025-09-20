@@ -1426,23 +1426,17 @@ class FilterController extends Controller
             'filters' => $request->all(),
         ]);
         
-        // Temporarily disable cache for debugging
-        // $cacheKey = $this->generateUsedCarCacheKey($request);
-        // return Cache::remember($cacheKey, 300, function () use ($request) {
-        $query = UsedCars::with([
-            'brand:id,name,logo_path',
-            'bodyType:id,type,icon',
-            'images' => function($q) {
-                $q->where('media_type', 'photo')->orderBy('sort_order');
-            },
-            'seller:id,used_car_id,seller_type,display_name,primary_contact_person,city,state_province,average_rating,verified_seller'
-        ])->where('status', 'active'); // Only show active used cars
+        $cacheKey = $this->generateUsedCarCacheKey($request);
         
-        Log::info('Initial query count', [
-            'total_used_cars' => UsedCars::count(),
-            'active_used_cars' => UsedCars::where('status', 'active')->count(),
-            'request_filters' => $request->all()
-        ]);
+        return Cache::remember($cacheKey, 300, function () use ($request) {
+            $query = UsedCars::with([
+                'brand:id,name,logo_path',
+                'bodyType:id,type,icon',
+                'images' => function($q) {
+                    $q->where('media_type', 'photo')->orderBy('sort_order');
+                },
+                'seller:id,used_car_id,seller_type,display_name,primary_contact_person,city,state_province,average_rating,verified_seller'
+            ])->where('status', 'active');
 
         // Search Filter
         if ($request->filled('search')) {
@@ -1457,7 +1451,7 @@ class FilterController extends Controller
             });
         }
 
-        // Brand Filter - Handle both ID and name matching
+        // Brand Filter
         if ($request->filled('brand')) {
             $brandParam = $request->brand;
             if (is_array($brandParam)) {
@@ -1467,38 +1461,16 @@ class FilterController extends Controller
             }
             $brands = array_filter($brands);
             
-            Log::info('Brand filter debug', [
-                'original_param' => $brandParam,
-                'processed_brands' => $brands,
-                'brands_count' => count($brands)
-            ]);
-            
             if (!empty($brands)) {
-                // Check if brands are numeric (IDs) or strings (names)
-                $allNumeric = collect($brands)->every(function ($value) {
-                    return is_numeric($value);
-                });
+                $allNumeric = collect($brands)->every(fn($value) => is_numeric($value));
                 
                 if ($allNumeric) {
-                    // Filter by brand IDs
                     $query->whereIn('brand_id', $brands);
                 } else {
-                    // Filter by brand names (case-insensitive)
                     $query->whereHas('brand', function ($br) use ($brands) {
-                        $br->where(function($q) use ($brands) {
-                            foreach ($brands as $brand) {
-                                $q->orWhere(DB::raw('LOWER(name)'), 'LIKE', '%' . strtolower($brand) . '%');
-                            }
-                        });
+                        $br->whereIn(DB::raw('LOWER(name)'), array_map('strtolower', $brands));
                     });
                 }
-                
-                // Debug: Log the final count after brand filter
-                $countAfterBrand = $query->count();
-                Log::info('After brand filter', [
-                    'count' => $countAfterBrand,
-                    'filter_type' => $allNumeric ? 'ID' : 'name'
-                ]);
             }
         }
 
@@ -1639,23 +1611,11 @@ class FilterController extends Controller
                 break;
         }
 
-        // Debug: Log final query count before pagination
-        $finalCount = $query->count();
-        Log::info('Final query count before pagination', ['count' => $finalCount]);
-        
         // Pagination
         $perPage = min($request->get('limit', $request->get('per_page', 12)), 50);
         $page = $request->get('page', 1);
         
         $cars = $query->paginate($perPage, ['*'], 'page', $page);
-
-        // Debug: Log pagination results
-        Log::info('Pagination results', [
-            'total' => $cars->total(),
-            'per_page' => $cars->perPage(),
-            'current_page' => $cars->currentPage(),
-            'items_count' => $cars->count()
-        ]);
         
         // Format data for frontend
         $formattedCars = $cars->getCollection()->map(function ($car) {
@@ -1723,23 +1683,23 @@ class FilterController extends Controller
             ];
         });
 
-        return response()->json([
-            'cars' => $formattedCars,
-            'data' => $formattedCars, // Alias for frontend compatibility
-            'total' => $cars->total(),
-            'current_page' => $cars->currentPage(),
-            'last_page' => $cars->lastPage(),
-            'per_page' => $cars->perPage(),
-            'from' => $cars->firstItem(),
-            'to' => $cars->lastItem(),
-            'page' => $cars->currentPage(),
-            'totalPages' => $cars->lastPage(),
-            'perPage' => $cars->perPage(),
-            'filters' => [
-                'appliedCount' => $this->countAppliedFilters($request),
-            ],
-        ]);
-        // });
+            return response()->json([
+                'cars' => $formattedCars,
+                'data' => $formattedCars, // Alias for frontend compatibility
+                'total' => $cars->total(),
+                'current_page' => $cars->currentPage(),
+                'last_page' => $cars->lastPage(),
+                'per_page' => $cars->perPage(),
+                'from' => $cars->firstItem(),
+                'to' => $cars->lastItem(),
+                'page' => $cars->currentPage(),
+                'totalPages' => $cars->lastPage(),
+                'perPage' => $cars->perPage(),
+                'filters' => [
+                    'appliedCount' => $this->countAppliedFilters($request),
+                ],
+            ]);
+        });
     }
 
     /**
