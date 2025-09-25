@@ -172,7 +172,7 @@ class NewCars extends Model
             return 'new_listing';
         }
         
-        if ($this->isDirty(['descriptions', 'cover_image'])) {
+        if ($this->isDirty(['descriptions'])) {
             return 'content_update';
         }
         

@@ -70,12 +70,16 @@ class UserProfileController extends Controller
             $testDriveQuery = DB::table('request_test_drive_details')
                 ->leftJoin('new_cars', 'request_test_drive_details.car_id', '=', 'new_cars.id')
                 ->leftJoin('brands', 'new_cars.brand_id', '=', 'brands.id')
+                ->leftJoin('images', function($join) {
+                    $join->on('images.car_id', '=', 'new_cars.id')
+                         ->where('images.is_primary', '=', true);
+                })
                 ->select([
                     'request_test_drive_details.*',
                     'new_cars.model as model_name',
                     'new_cars.slug as variant_name',
                     'brands.name as brand_name',
-                    'new_cars.cover_image as primary_image_url',
+                    'images.url as primary_image_url',
                     DB::raw("'test_drive' as request_type")
                 ])
                 ->where('request_test_drive_details.user_id', $user->id);
@@ -364,12 +368,16 @@ class UserProfileController extends Controller
             $request = DB::table('request_test_drive_details')
                 ->leftJoin('new_cars', 'request_test_drive_details.car_id', '=', 'new_cars.id')
                 ->leftJoin('brands', 'new_cars.brand_id', '=', 'brands.id')
+                ->leftJoin('images', function($join) {
+                    $join->on('images.car_id', '=', 'new_cars.id')
+                         ->where('images.is_primary', '=', true);
+                })
                 ->select([
                     'request_test_drive_details.*',
                     'new_cars.model as model_name',
                     'new_cars.slug as variant_name',
                     'brands.name as brand_name',
-                    'new_cars.cover_image as primary_image_url',
+                    'images.url as primary_image_url',
                     'new_cars.car_type as fuel_type'
                 ])
                 ->where('request_test_drive_details.id', $requestId)
