@@ -79,10 +79,27 @@ class UserProfileController extends Controller
                     'new_cars.model as model_name',
                     'new_cars.slug as variant_name',
                     'brands.name as brand_name',
-                    'images.url as primary_image_url',
+                    DB::raw("CONCAT('/storage/', images.url) as primary_image_url"),
                     DB::raw("'test_drive' as request_type")
                 ])
                 ->where('request_test_drive_details.user_id', $user->id);
+
+            // Debug: Log car IDs and check for primary images
+            $carIds = DB::table('request_test_drive_details')
+                ->where('user_id', $user->id)
+                ->pluck('car_id')
+                ->toArray();
+
+            \Log::info('UserProfileController::getUserRequests - Car IDs for user ' . $user->id . ':', $carIds);
+
+            if (!empty($carIds)) {
+                $primaryImages = DB::table('images')
+                    ->whereIn('car_id', $carIds)
+                    ->where('is_primary', true)
+                    ->get();
+
+                \Log::info('UserProfileController::getUserRequests - Primary images found:', $primaryImages->toArray());
+            }
 
             if ($status && $requestType === 'test_drive') {
                 $testDriveQuery->where('request_test_drive_details.status', $status);
@@ -377,12 +394,22 @@ class UserProfileController extends Controller
                     'new_cars.model as model_name',
                     'new_cars.slug as variant_name',
                     'brands.name as brand_name',
-                    'images.url as primary_image_url',
+                    DB::raw("CONCAT('/storage/', images.url) as primary_image_url"),
                     'new_cars.car_type as fuel_type'
                 ])
                 ->where('request_test_drive_details.id', $requestId)
                 ->where('request_test_drive_details.user_id', $user->id)
                 ->first();
+
+            // Debug: Log primary image check for this specific request
+            if ($request) {
+                \Log::info('UserProfileController::getRequestDetail - Request ID: ' . $requestId . ', Car ID: ' . $request->car_id);
+                $primaryImage = DB::table('images')
+                    ->where('car_id', $request->car_id)
+                    ->where('is_primary', true)
+                    ->first();
+                \Log::info('UserProfileController::getRequestDetail - Primary image for car ' . $request->car_id . ':', $primaryImage ? $primaryImage : ['none found']);
+            }
 
             if (!$request) {
                 return response()->json([
