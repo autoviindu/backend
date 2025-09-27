@@ -98,14 +98,27 @@ class UsedCarController extends Controller
         try {
             // Create main car record
             $carData = $this->prepareCarData($request);
-            
+
             // Log the accident history data for debugging
             \Log::info('Creating car with accident history', [
                 'accident_history_input' => $request->input('accident_history'),
                 'accident_free' => $request->boolean('accident_free'),
                 'prepared_accident_history' => $carData['accident_history'] ?? null
             ]);
-            
+
+            // Log engine displacement value for debugging the numeric range issue
+            \Log::info('Creating used car with engine specs', [
+                'engine_displacement_input' => $request->input('engine_displacement'),
+                'engine_displacement_prepared' => $carData['engine_displacement'] ?? null,
+                'engine_power_hp' => $carData['engine_power_hp'] ?? null,
+                'engine_torque_nm' => $carData['engine_torque_nm'] ?? null,
+                'data_types' => [
+                    'engine_displacement_type' => gettype($carData['engine_displacement'] ?? null),
+                    'engine_power_hp_type' => gettype($carData['engine_power_hp'] ?? null),
+                    'engine_torque_nm_type' => gettype($carData['engine_torque_nm'] ?? null),
+                ]
+            ]);
+
             $car = UsedCars::create($carData);
 
             // Create related records with error handling
