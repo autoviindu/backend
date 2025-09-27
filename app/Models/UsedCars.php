@@ -110,7 +110,7 @@ class UsedCars extends Model
         'odometer_reading' => 'integer',
         'odometer_verified' => 'boolean',
         'number_of_owners' => 'integer',
-        'engine_displacement' => 'decimal:1',
+        'engine_displacement' => 'integer',
         'engine_power_hp' => 'integer',
         'engine_torque_nm' => 'integer',
         'service_history' => 'json',
