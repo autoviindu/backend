@@ -180,24 +180,6 @@ class UsedCarController extends Controller
         $formattedCar['number_of_owners'] = $car->number_of_owners ?? 1;
         $formattedCar['exterior_color'] = $car->exterior_color ?? 'Not specified';
         
-        // Ensure media array is properly formatted for frontend
-        if ($car->media && $car->media->isNotEmpty()) {
-            $formattedCar['media'] = $car->media->map(function($media) {
-                return [
-                    'id' => $media->id,
-                    'media_type' => $media->media_type,
-                    'file_path' => $media->file_path,
-                    'title' => $media->title,
-                    'view_angle' => $media->view_angle,
-                    'is_primary' => $media->is_primary,
-                    'sort_order' => $media->sort_order,
-                    'full_url' => $media->full_url,
-                ];
-            })->toArray();
-        } else {
-            $formattedCar['media'] = [];
-        }
-        
         // Ensure seller information is complete
         if ($formattedCar['seller']) {
             $formattedCar['seller']['display_name'] = $formattedCar['seller']['business_name'] ?: $formattedCar['seller']['primary_contact_person'];
