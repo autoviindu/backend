@@ -97,6 +97,13 @@ class NewCars extends Model
         return $this->hasMany(CarContent::class, 'car_id');
     }
 
+    public function accessories()
+    {
+        return $this->belongsToMany(Accessory::class, 'car_accessories', 'car_id', 'accessory_id')
+                    ->withPivot('image_url', 'description')
+                    ->withTimestamps();
+    }
+
     public function primaryImage() {
         return $this->hasOne(Images::class, 'car_id')->where('is_primary', 1);
     }

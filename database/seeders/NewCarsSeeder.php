@@ -44,17 +44,41 @@ class NewCarsSeeder extends Seeder
 
     private function seedBodyTypes(): void
     {
-        $bodyTypes = ['SUV', 'Sedan', 'Hatchback', 'MPV', 'Pickup'];
+        $bodyTypes = [
+            ['type' => 'SUV', 'slug' => 'suv'],
+            ['type' => 'Sedan', 'slug' => 'sedan'],
+            ['type' => 'Hatchback', 'slug' => 'hatchback'],
+            ['type' => 'MPV', 'slug' => 'mpv'],
+            ['type' => 'Pickup', 'slug' => 'pickup'],
+        ];
         foreach ($bodyTypes as $bt) {
-            BodyType::firstOrCreate(['type' => $bt]);
+            BodyType::firstOrCreate(
+                ['type' => $bt['type']],
+                array_merge($bt, [
+                    'description' => ucfirst($bt['type']) . ' body type',
+                    'is_active' => true,
+                    'status' => 'active'
+                ])
+            );
         }
     }
 
     private function seedPowertrains(): void
     {
-        $powertrains = ['Petrol', 'Diesel', 'Electric', 'Hybrid'];
+        $powertrains = [
+            ['fuel_type' => 'Petrol', 'display_name' => 'Petrol', 'engine_category' => 'ICE'],
+            ['fuel_type' => 'Diesel', 'display_name' => 'Diesel', 'engine_category' => 'ICE'],
+            ['fuel_type' => 'Electric', 'display_name' => 'Electric', 'engine_category' => 'Electric'],
+            ['fuel_type' => 'Hybrid', 'display_name' => 'Hybrid', 'engine_category' => 'Hybrid'],
+        ];
         foreach ($powertrains as $pt) {
-            Powertrain::firstOrCreate(['fuel_type' => $pt]);
+            Powertrain::firstOrCreate(
+                ['fuel_type' => $pt['fuel_type']],
+                array_merge($pt, [
+                    'description' => $pt['fuel_type'] . ' powertrain',
+                    'is_active' => true
+                ])
+            );
         }
     }
 

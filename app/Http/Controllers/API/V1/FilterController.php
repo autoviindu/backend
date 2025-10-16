@@ -205,6 +205,13 @@ class FilterController extends Controller
                 $q->where('status', 'published')
                     ->with(['categories', 'tags', 'user'])
                     ->orderBy('created_at', 'desc');
+            },
+            // Load accessories with optimized constraints for performance
+            'accessories' => function ($q) {
+                $q->select('accessories.id', 'accessories.name', 'accessories.category_id')
+                  ->with(['category:id,name,slug'])
+                  ->withPivot('description', 'image_url')
+                  ->orderBy('accessories.name');
             }
         ])
             ->where('slug', "{$brand}-{$model}")
@@ -214,27 +221,6 @@ class FilterController extends Controller
             return response()->json(['message' => 'Car not found'], 404);
         }
 
-        
-                // Debug: Log car data to see if colors are loaded
-                \Log::info('Car data with variants', [
-                    'car_id' => $car->id,
-                    'car_model' => $car->model,
-                    'variants_count' => $car->carVarients->count(),
-                    'variants' => $car->carVarients->map(function ($variant) {
-                        return [
-                            'variant_id' => $variant->id,
-                            'colors_count' => $variant->CarColors->count(),
-                            'colors' => $variant->CarColors->map(function ($color) {
-                                return [
-                                    'color_id' => $color->id,
-                                    'color_code' => $color->color_code,
-                                    'images_count' => $color->images->count(),
-                                    'images' => $color->images->pluck('url'),
-                                ];
-                            }),
-                        ];
-                    }),
-                ]);
         $carType = $car->car_type;
         $body_type_id = $car->body_type_id;
 
@@ -286,6 +272,21 @@ class FilterController extends Controller
             ];
         });
 
+        // Format accessories data with proper error handling
+        $accessories = $car->accessories->map(function ($accessory) {
+            return [
+                'id' => $accessory->id,
+                'name' => $accessory->name,
+                'category' => [
+                    'id' => $accessory->category->id ?? null,
+                    'name' => $accessory->category->name ?? 'Unknown',
+                    'slug' => $accessory->category->slug ?? null,
+                ],
+                'description' => $accessory->pivot->description ?? null,
+                'image_url' => $accessory->pivot->image_url ? asset('storage/' . $accessory->pivot->image_url) : null,
+            ];
+        })->values();
+
         // Main API response
         return response()->json([
             'id' => $car->id,
@@ -309,7 +310,7 @@ class FilterController extends Controller
             'similar_cars' => $similarCars,
             'blogs' => $blogs,
             'car_contents' => $carContents, // sorted by display_order
-
+            'accessories' => $accessories, // Car accessories with photos and descriptions
         ]);
     }
 

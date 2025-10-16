@@ -28,6 +28,9 @@ use App\Http\Controllers\API\V1\DOTM\DotmMessageController;
 use App\Http\Controllers\API\V1\DOTM\DotmNotificationController;
 use App\Http\Controllers\API\V1\DOTM\DotmPaymentController;
 use App\Http\Controllers\API\V1\SponsoredAdController;
+use App\Http\Controllers\API\V1\AccessoryCategoryController;
+use App\Http\Controllers\API\V1\AccessoryController;
+use App\Http\Controllers\API\V1\CarAccessoryController;
 
 Route::prefix('v1')->group(function () {
     // Public brand endpoints (must be first to avoid JWT middleware)
@@ -160,6 +163,36 @@ Route::prefix('v1')->group(function () {
             Route::put('/{brand}', [BrandController::class, 'update']);
             Route::delete('/{brand}', [BrandController::class, 'destroy']);
             Route::put('/{brand}/toggle-status', [BrandController::class, 'toggleStatus']);
+        });
+
+        // Accessory Category admin routes
+        Route::prefix('admin/accessory-categories')->group(function () {
+            Route::get('/', [AccessoryCategoryController::class, 'index']);
+            Route::post('/', [AccessoryCategoryController::class, 'store']);
+            Route::get('/dropdown', [AccessoryCategoryController::class, 'dropdown']);
+            Route::get('/{id}', [AccessoryCategoryController::class, 'show']);
+            Route::put('/{id}', [AccessoryCategoryController::class, 'update']);
+            Route::delete('/{id}', [AccessoryCategoryController::class, 'destroy']);
+        });
+
+        // Accessory admin routes
+        Route::prefix('admin/accessories')->group(function () {
+            Route::get('/', [AccessoryController::class, 'index']);
+            Route::post('/', [AccessoryController::class, 'store']);
+            Route::get('/dropdown', [AccessoryController::class, 'dropdown']);
+            Route::get('/category/{categoryId}', [AccessoryController::class, 'getByCategory']);
+            Route::get('/{id}', [AccessoryController::class, 'show']);
+            Route::put('/{id}', [AccessoryController::class, 'update']);
+            Route::delete('/{id}', [AccessoryController::class, 'destroy']);
+        });
+
+        // Car-Accessory admin routes
+        Route::prefix('admin/cars/{carId}/accessories')->group(function () {
+            Route::get('/', [CarAccessoryController::class, 'index']);
+            Route::post('/', [CarAccessoryController::class, 'store']);
+            Route::get('/available', [CarAccessoryController::class, 'available']);
+            Route::put('/{accessoryId}', [CarAccessoryController::class, 'update']);
+            Route::delete('/{accessoryId}', [CarAccessoryController::class, 'destroy']);
         });
 
         // Approval system routes
