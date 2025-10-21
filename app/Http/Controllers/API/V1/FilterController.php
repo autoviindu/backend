@@ -206,12 +206,17 @@ class FilterController extends Controller
                     ->with(['categories', 'tags', 'user'])
                     ->orderBy('created_at', 'desc');
             },
-            // Load accessories with optimized constraints for performance
             'accessories' => function ($q) {
                 $q->select('accessories.id', 'accessories.name', 'accessories.category_id')
-                  ->with(['category:id,name,slug'])
+                  ->with('category:id,name,slug')
                   ->withPivot('description', 'image_url')
                   ->orderBy('accessories.name');
+            },
+            'ownershipBenefits' => function ($q) {
+                $q->select('ownership_benefits.id', 'ownership_benefits.name', 'ownership_benefits.default_duration')
+                  ->where('ownership_benefits.is_active', true)
+                  ->withPivot('custom_duration', 'notes')
+                  ->orderBy('ownership_benefits.sort_order');
             }
         ])
             ->where('slug', "{$brand}-{$model}")
@@ -287,6 +292,16 @@ class FilterController extends Controller
             ];
         })->values();
 
+        // Format ownership benefits
+        $ownershipBenefits = $car->ownershipBenefits->map(function ($benefit) {
+            return [
+                'id' => $benefit->id,
+                'name' => $benefit->name,
+                'duration' => $benefit->pivot->custom_duration ?? $benefit->default_duration,
+                'notes' => $benefit->pivot->notes,
+            ];
+        })->values();
+
         // Main API response
         return response()->json([
             'id' => $car->id,
@@ -309,8 +324,9 @@ class FilterController extends Controller
             'featured_cars' => $featuredCars,
             'similar_cars' => $similarCars,
             'blogs' => $blogs,
-            'car_contents' => $carContents, // sorted by display_order
-            'accessories' => $accessories, // Car accessories with photos and descriptions
+            'car_contents' => $carContents,
+            'accessories' => $accessories,
+            'ownership_benefits' => $ownershipBenefits,
         ]);
     }
 

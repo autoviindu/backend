@@ -11,12 +11,15 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use App\Services\CacheConfigService;
 use App\Services\UsedCar\Filters\UsedCarFilterService;
 use App\Services\UsedCar\UsedCarTransformerService;
+use App\Traits\LogsPerformance;
 
 class UsedCarController extends Controller
 {
+    use LogsPerformance;
     protected UsedCarFilterService $filterService;
     protected UsedCarTransformerService $transformerService;
 
@@ -30,6 +33,8 @@ class UsedCarController extends Controller
 
     public function index(Request $request): JsonResponse
     {
+        $startTime = microtime(true);
+
         // Build base query with optimized relationships
         $query = UsedCars::select([
                 'id', 'slug', 'brand_id', 'body_type_id', 'model', 'variant', 
@@ -133,11 +138,15 @@ class UsedCarController extends Controller
             $response->header($key, $value);
         }
 
+        $this->logSlowQuery($startTime, 'used_cars_listing', ['count' => $cars->total()]);
+
         return $response;
     }
 
     public function show($slug): JsonResponse
     {
+        $startTime = microtime(true);
+
         // Load car with all comprehensive relationships
         $car = UsedCars::with([
             'bodyType:id,type,icon',
@@ -188,6 +197,8 @@ class UsedCarController extends Controller
         // Get similar cars and add to response
         $similarCars = $this->getSimilarCars($car);
         $formattedCar['similar_cars'] = $similarCars;
+
+        $this->logSlowQuery($startTime, 'used_car_details', ['car_id' => $car->id]);
 
         return response()->json([
             'success' => true,
@@ -456,6 +467,8 @@ class UsedCarController extends Controller
 
     public function search(Request $request): JsonResponse
     {
+        $startTime = microtime(true);
+
         $validator = Validator::make($request->all(), [
             'query' => 'required|string|min:2|max:100',
             'per_page' => 'integer|min:1|max:50'
@@ -489,6 +502,8 @@ class UsedCarController extends Controller
             })
             ->orderBy('created_at', 'desc')
             ->paginate($perPage);
+
+        $this->logSlowQuery($startTime, 'used_car_search', ['query' => $request->get('query'), 'results' => $cars->total()]);
 
         return response()->json([
             'success' => true,
@@ -542,6 +557,11 @@ class UsedCarController extends Controller
         // ]);
 
         $car->incrementInquiryCount();
+        
+        $this->logBusinessEvent('Used car inquiry submitted', [
+            'car_id' => $car->id,
+            'inquiry_type' => $request->inquiry_type
+        ]);
 
         return response()->json([
             'success' => true,
@@ -561,7 +581,7 @@ class UsedCarController extends Controller
                 'average_price' => UsedCars::published()->avg('asking_price'),
                 'latest_car' => UsedCars::with(['brandRelation', 'primaryImage'])
                     ->published()
-                    ->orderBy('published_at', 'desc')
+                    ->orderBy('created_at', 'desc')
                     ->first(),
                 'price_ranges' => [
                     'under_10_lakh' => UsedCars::published()->where('asking_price', '<', 1000000)->count(),

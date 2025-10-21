@@ -11,11 +11,13 @@ use App\Services\CacheService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use App\Http\Traits\ApiResponse;
+use App\Traits\LogsPerformance;
 
 class BrandController extends Controller
 {
-    use ApiResponse;
+    use ApiResponse, LogsPerformance;
 
     protected $fileService;
     protected $cacheService;
@@ -32,40 +34,20 @@ class BrandController extends Controller
     protected function handleBase64Logo($base64Data, $filename)
     {
         try {
-            \Log::info('Processing base64 logo data', [
-                'filename' => $filename,
-                'base64_length' => strlen($base64Data),
-                'base64_prefix' => substr($base64Data, 0, 50), // First 50 chars for debugging
-            ]);
-            
             // Remove data URL prefix if present
             $base64Data = preg_replace('#^data:image/[^;]+;base64,#', '', $base64Data);
-            
-            \Log::info('Base64 data after prefix removal', [
-                'base64_length' => strlen($base64Data),
-                'base64_prefix' => substr($base64Data, 0, 50),
-            ]);
             
             // Decode base64 data
             $imageData = base64_decode($base64Data);
             
             if ($imageData === false) {
-                \Log::error('Failed to decode base64 data');
+                Log::error('Failed to decode base64 logo data', ['filename' => $filename]);
                 return null;
             }
-            
-            \Log::info('Base64 decoded successfully', [
-                'image_data_length' => strlen($imageData),
-            ]);
             
             // Create temporary file
             $tempFilePath = tempnam(sys_get_temp_dir(), 'brand_logo_');
             file_put_contents($tempFilePath, $imageData);
-            
-            \Log::info('Temporary file created', [
-                'temp_file_path' => $tempFilePath,
-                'file_size' => filesize($tempFilePath),
-            ]);
             
             // Create UploadedFile instance
             $uploadedFile = new \Illuminate\Http\UploadedFile(
@@ -73,30 +55,18 @@ class BrandController extends Controller
                 $filename,
                 mime_content_type($tempFilePath),
                 null,
-                true // Test mode
+                true
             );
-            
-            \Log::info('UploadedFile instance created', [
-                'original_name' => $uploadedFile->getClientOriginalName(),
-                'mime_type' => $uploadedFile->getMimeType(),
-                'file_size' => $uploadedFile->getSize(),
-            ]);
             
             // Upload using file service
             $logoPath = $this->fileService->uploadFile($uploadedFile, 'brands/logos');
-            
-            \Log::info('File uploaded successfully', [
-                'logo_path' => $logoPath,
-            ]);
             
             // Clean up temporary file
             unlink($tempFilePath);
             
             return $logoPath;
         } catch (\Exception $e) {
-            \Log::error('Failed to process base64 logo: ' . $e->getMessage(), [
-                'trace' => $e->getTraceAsString(),
-            ]);
+            $this->logError('Failed to process base64 logo', $e, ['filename' => $filename]);
             return null;
         }
     }
@@ -158,27 +128,10 @@ class BrandController extends Controller
     public function store(StoreBrandRequest $request): JsonResponse
     {
         try {
-            // Log incoming request data for debugging
-            \Log::info('Brand store request received', [
-                'all_request_data' => $request->all(),
-                'has_file_logo' => $request->hasFile('logo'),
-                'has_base64_logo' => $request->has('logo_base64'),
-                'has_logo_filename' => $request->has('logo_filename'),
-                'file_keys' => array_keys($request->allFiles()),
-                'content_type' => $request->header('Content-Type'),
-                'user_id' => $request->user()?->id,
-            ]);
-
             $data = $request->validated();
 
             // Handle logo upload from file
             if ($request->hasFile('logo')) {
-                \Log::info('Processing file upload for brand logo', [
-                    'file_name' => $request->file('logo')->getClientOriginalName(),
-                    'file_size' => $request->file('logo')->getSize(),
-                    'file_mime' => $request->file('logo')->getMimeType(),
-                ]);
-                
                 $logoPath = $this->fileService->uploadFile(
                     $request->file('logo'),
                     'brands/logos'
@@ -187,11 +140,6 @@ class BrandController extends Controller
             }
             // Handle base64 logo data
             elseif ($request->has('logo_base64') && $request->has('logo_filename')) {
-                \Log::info('Processing base64 logo data', [
-                    'logo_filename' => $request->input('logo_filename'),
-                    'base64_length' => strlen($request->input('logo_base64')),
-                ]);
-                
                 $logoPath = $this->handleBase64Logo(
                     $request->input('logo_base64'),
                     $request->input('logo_filename')
@@ -212,15 +160,13 @@ class BrandController extends Controller
                 }
                 $data['slug'] = $slug;
             }
-
-            \Log::info('Creating brand with data', ['data' => $data]);
             
             $brand = Brand::create($data);
             
             // Clear brands cache
             $this->cacheService->clearBrandsCache();
 
-            \Log::info('Brand created successfully', ['brand_id' => $brand->id]);
+            $this->logBusinessEvent('Brand created', ['brand_id' => $brand->id, 'name' => $brand->name]);
 
             return $this->successResponse(
                 new BrandResource($brand),
@@ -228,11 +174,7 @@ class BrandController extends Controller
                 201
             );
         } catch (\Exception $e) {
-            \Log::error('Failed to create brand', [
-                'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString(),
-            ]);
-            
+            $this->logError('Failed to create brand', $e);
             return $this->errorResponse('Failed to create brand: ' . $e->getMessage(), 500);
         }
     }
@@ -261,29 +203,10 @@ class BrandController extends Controller
     public function update(StoreBrandRequest $request, Brand $brand): JsonResponse
     {
         try {
-            // Log incoming request data for debugging
-            \Log::info('Brand update request received', [
-                'brand_id' => $brand->id,
-                'all_request_data' => $request->all(),
-                'has_file_logo' => $request->hasFile('logo'),
-                'has_base64_logo' => $request->has('logo_base64'),
-                'has_logo_filename' => $request->has('logo_filename'),
-                'file_keys' => array_keys($request->allFiles()),
-                'content_type' => $request->header('Content-Type'),
-                'user_id' => $request->user()?->id,
-            ]);
-
             $data = $request->validated();
 
             // Handle logo upload from file
             if ($request->hasFile('logo')) {
-                \Log::info('Processing file upload for brand logo update', [
-                    'brand_id' => $brand->id,
-                    'file_name' => $request->file('logo')->getClientOriginalName(),
-                    'file_size' => $request->file('logo')->getSize(),
-                    'file_mime' => $request->file('logo')->getMimeType(),
-                ]);
-                
                 // Delete old logo if exists
                 if ($brand->logo_path) {
                     $this->fileService->deleteFile($brand->logo_path);
@@ -297,12 +220,6 @@ class BrandController extends Controller
             }
             // Handle base64 logo data
             elseif ($request->has('logo_base64') && $request->has('logo_filename')) {
-                \Log::info('Processing base64 logo data for update', [
-                    'brand_id' => $brand->id,
-                    'logo_filename' => $request->input('logo_filename'),
-                    'base64_length' => strlen($request->input('logo_base64')),
-                ]);
-                
                 // Delete old logo if exists
                 if ($brand->logo_path) {
                     $this->fileService->deleteFile($brand->logo_path);
@@ -328,27 +245,20 @@ class BrandController extends Controller
                 }
                 $data['slug'] = $slug;
             }
-
-            \Log::info('Updating brand with data', ['brand_id' => $brand->id, 'data' => $data]);
             
             $brand->update($data);
             
             // Clear brands cache
             $this->cacheService->clearBrandsCache();
 
-            \Log::info('Brand updated successfully', ['brand_id' => $brand->id]);
+            $this->logBusinessEvent('Brand updated', ['brand_id' => $brand->id, 'name' => $brand->name]);
 
             return $this->successResponse(
                 new BrandResource($brand),
                 'Brand updated successfully'
             );
         } catch (\Exception $e) {
-            \Log::error('Failed to update brand', [
-                'brand_id' => $brand->id,
-                'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString(),
-            ]);
-            
+            $this->logError('Failed to update brand', $e, ['brand_id' => $brand->id]);
             return $this->errorResponse('Failed to update brand: ' . $e->getMessage(), 500);
         }
     }

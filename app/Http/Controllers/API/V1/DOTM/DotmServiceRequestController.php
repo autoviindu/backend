@@ -154,13 +154,7 @@ class DotmServiceRequestController extends Controller
             $page = max(1, (int)$request->get('page', 1));
             $limit = min((int)$request->get('limit', 20), 50);
 
-            $query = DotmServiceRequest::where(function ($q) {
-                    // Regular users: only their own requests
-                    if (!in_array('view', auth()->user()->allRoleAbilities() ?? []) && !in_array('*', auth()->user()->allRoleAbilities() ?? [])) {
-                        $q->where('user_id', auth()->id());
-                    }
-                    // Admin users: can access all requests
-                })
+            $query = DotmServiceRequest::where('user_id', auth()->id())
                 ->with(['service:id,name,category_id', 'service.category:id,name'])
                 ->when($status, function ($q) use ($status) {
                     $q->byStatus($status);
@@ -226,13 +220,7 @@ class DotmServiceRequestController extends Controller
     {
         try {
             $serviceRequest = DotmServiceRequest::where('request_number', $requestNumber)
-                ->where(function ($query) {
-                    // Regular users: only their own requests
-                    if (!in_array('view', auth()->user()->allRoleAbilities() ?? []) && !in_array('*', auth()->user()->allRoleAbilities() ?? [])) {
-                        $query->where('user_id', auth()->id());
-                    }
-                    // Admin users: can access all requests
-                })
+                ->where('user_id', auth()->id())
                 ->with([
                     'service:id,name,description',
                     'documents:id,request_id,document_type,original_filename,is_verified,verified_at,verification_notes',

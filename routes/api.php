@@ -195,6 +195,17 @@ Route::prefix('v1')->group(function () {
             Route::delete('/{accessoryId}', [CarAccessoryController::class, 'destroy']);
         });
 
+        // Ownership benefits routes
+        Route::apiResource('ownership-benefits', \App\Http\Controllers\API\V1\OwnershipBenefitController::class);
+
+        // Car-Ownership Benefit linking routes
+        Route::prefix('admin/cars/{carId}/ownership-benefits')->group(function () {
+            Route::get('/', [\App\Http\Controllers\API\V1\CarOwnershipBenefitController::class, 'index']);
+            Route::post('/', [\App\Http\Controllers\API\V1\CarOwnershipBenefitController::class, 'store']);
+            Route::put('/{benefitId}', [\App\Http\Controllers\API\V1\CarOwnershipBenefitController::class, 'update']);
+            Route::delete('/{benefitId}', [\App\Http\Controllers\API\V1\CarOwnershipBenefitController::class, 'destroy']);
+        });
+
         // Approval system routes
         Route::prefix('admin/approvals')->group(function () {
             Route::get('/', [ApprovalController::class, 'index']);

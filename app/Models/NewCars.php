@@ -104,6 +104,13 @@ class NewCars extends Model
                     ->withTimestamps();
     }
 
+    public function ownershipBenefits()
+    {
+        return $this->belongsToMany(OwnershipBenefit::class, 'car_ownership_benefit', 'car_id', 'ownership_benefit_id')
+                    ->withPivot('custom_duration', 'notes')
+                    ->withTimestamps();
+    }
+
     public function primaryImage() {
         return $this->hasOne(Images::class, 'car_id')->where('is_primary', 1);
     }
