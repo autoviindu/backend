@@ -165,7 +165,29 @@ class HomeCarController extends Controller
                 })
                 ->toArray();
 
-            // 8. Hero sections with optimized query
+            // 8. Latest Blogs (excluding expo category)
+            $latestBlogs = \App\Models\Blog::select('id', 'title', 'slug', 'excerpt', 'cover_image', 'published_at')
+                ->with(['categories:id,name,slug'])
+                ->whereDoesntHave('categories', function ($query) {
+                    $query->where('slug', 'expo')
+                          ->orWhere('name', 'like', '%expo%');
+                })
+                ->published()
+                ->orderBy('published_at', 'desc')
+                ->limit(6)
+                ->get()
+                ->map(function ($blog) {
+                    return [
+                        'slug' => $blog->slug,
+                        'title' => $blog->title,
+                        'description' => $blog->excerpt ?: $blog->getExcerptOrContentAttribute(),
+                        'category' => $blog->categories->first()?->name ?? null,
+                        'cover_image' => $blog->cover_image ? asset('storage/' . $blog->cover_image) : null,
+                    ];
+                })
+                ->toArray();
+
+            // 9. Hero sections with optimized query
             $heroSections = \App\Models\HeroSection::select(
                     'id', 'title', 'subtitle', 'cta_text', 'image_path', 
                     'link_type', 'link_value', 'gradient_overlay'
@@ -193,6 +215,7 @@ class HomeCarController extends Controller
                 'electric_cars' => $electricCars,
                 'upcoming_cars' => $upcomingCars,
                 'expo_events' => $expoEvents,
+                'latest_blogs' => $latestBlogs,
                 'hero_sections' => $heroSections,
             ];
         });

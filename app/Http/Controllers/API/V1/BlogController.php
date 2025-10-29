@@ -273,6 +273,11 @@ class BlogController extends Controller
             $data['reading_time'] = $this->calculateReadingTime($data['content_blocks']);
         }
 
+        // Auto-set published_at when status is published
+        if ($data['status'] === 'published' && empty($data['published_at'])) {
+            $data['published_at'] = now();
+        }
+
         $blog = Blog::create($data);
 
         // Attach categories
@@ -354,6 +359,11 @@ class BlogController extends Controller
         // Auto-calculate reading time if content_blocks updated
         if (!empty($data['content_blocks']) && empty($data['reading_time'])) {
             $data['reading_time'] = $this->calculateReadingTime($data['content_blocks']);
+        }
+
+        // Auto-set published_at when status changes to published
+        if ($data['status'] === 'published' && empty($blog->published_at) && empty($data['published_at'])) {
+            $data['published_at'] = now();
         }
 
         $blog->update($data);
@@ -550,7 +560,7 @@ class BlogController extends Controller
             'id'          => $blog->id,
             'title'       => $blog->title,
             'slug'        => $blog->slug,
-            'cover_image' => $blog->cover_image,
+            'cover_image' => $blog->cover_image ? asset('storage/' . $blog->cover_image) : null,
             'excerpt'     => $blog->excerpt,
             'content'     => $blog->content_blocks,
             'media'       => $blog->media,
@@ -718,6 +728,35 @@ class BlogController extends Controller
                 ], 500);
             }
         });
+    }
+
+    /**
+     * Upload image for Editor.js content blocks
+     */
+    public function uploadContentImage(Request $request)
+    {
+        $request->validate([
+            'image' => 'required|image|mimes:jpeg,png,jpg,gif,webp|max:5120'
+        ]);
+
+        if ($request->hasFile('image')) {
+            $image = $request->file('image');
+            $filename = time() . '_' . Str::random(10) . '.' . $image->getClientOriginalExtension();
+            $path = $image->storeAs('blog-content', $filename, 'public');
+
+            return response()->json([
+                'success' => 1,
+                'file' => [
+                    'url' => asset('storage/' . $path),
+                    'path' => $path
+                ]
+            ]);
+        }
+
+        return response()->json([
+            'success' => 0,
+            'message' => 'Image upload failed'
+        ], 400);
     }
 
     /**

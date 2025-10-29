@@ -98,6 +98,7 @@ Route::prefix('v1')->group(function () {
         Route::prefix('admin/blogs')->group(function () {
             Route::get('/', [BlogController::class, 'index']);
             Route::post('/', [BlogController::class, 'store']);
+            Route::post('/upload-content-image', [BlogController::class, 'uploadContentImage']);
             Route::get('/filter-options', [BlogController::class, 'getFilterOptions']);
             Route::post('/bulk-action', [BlogController::class, 'bulkAction']);
             Route::get('/{id}', [BlogController::class, 'show']);
