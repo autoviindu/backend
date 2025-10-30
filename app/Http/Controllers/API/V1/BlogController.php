@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Intervention\Image\Facades\Image;
 
 class BlogController extends Controller
 {
@@ -182,7 +183,8 @@ class BlogController extends Controller
                 'car_id' => $blog->car_id,
                 'title' => $blog->title,
                 'slug' => $blog->slug,
-                'cover_image' => $blog->cover_image,
+                'cover_image' => $blog->cover_image ? asset('storage/' . $blog->cover_image) : null,
+                'expo_image' => $blog->expo_image ? asset('storage/' . $blog->expo_image) : null,
                 'excerpt' => $blog->excerpt,
                 'content_blocks' => $blog->content_blocks,
                 'external_url' => $blog->external_url,
@@ -214,12 +216,14 @@ class BlogController extends Controller
      */
     public function store(Request $request)
     {
+        try {
         $validator = Validator::make($request->all(), [
             'title' => 'required|string|max:255',
             'slug' => 'nullable|string|max:255|unique:blogs,slug',
             'excerpt' => 'nullable|string|max:500',
-            'content_blocks' => 'nullable|json',
-            'cover_image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:5120', // 5MB
+            'content_blocks' => 'nullable|string',
+            'cover_image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:5120',
+            'expo_image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:10240',
             'external_url' => 'nullable|url',
             'media' => 'nullable|array',
             'meta' => 'nullable|array',
@@ -263,6 +267,23 @@ class BlogController extends Controller
             $data['cover_image'] = $path;
         }
 
+        // Handle expo image upload (WebP conversion only)
+        if ($request->hasFile('expo_image')) {
+            if (class_exists('Intervention\\Image\\Facades\\Image')) {
+                $filename = time() . '_' . uniqid() . '.webp';
+                $image = Image::make($request->file('expo_image'))
+                    ->encode('webp', 85);
+                Storage::disk('public')->put('expo-images/' . $filename, $image);
+                $data['expo_image'] = 'expo-images/' . $filename;
+            } else {
+                // Fallback: store without conversion if Intervention Image not installed
+                $expoImage = $request->file('expo_image');
+                $filename = time() . '_' . uniqid() . '.' . $expoImage->getClientOriginalExtension();
+                $path = $expoImage->storeAs('expo-images', $filename, 'public');
+                $data['expo_image'] = $path;
+            }
+        }
+
         // Auto-generate slug if not provided
         if (empty($data['slug'])) {
             $data['slug'] = Str::slug($data['title']);
@@ -294,6 +315,22 @@ class BlogController extends Controller
             'message' => 'Blog created successfully',
             'blog' => $blog->load(['categories', 'tags'])
         ], 201);
+        
+        } catch (\Exception $e) {
+            \Log::error('Blog creation failed', [
+                'error' => $e->getMessage(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+                'trace' => $e->getTraceAsString()
+            ]);
+            
+            return response()->json([
+                'message' => 'Failed to create blog',
+                'error' => $e->getMessage(),
+                'file' => basename($e->getFile()),
+                'line' => $e->getLine()
+            ], 500);
+        }
     }
 
     /**
@@ -301,14 +338,16 @@ class BlogController extends Controller
      */
     public function update(Request $request, $id)
     {
+        try {
         $blog = Blog::findOrFail($id);
 
         $validator = Validator::make($request->all(), [
             'title' => 'required|string|max:255',
             'slug' => 'nullable|string|max:255|unique:blogs,slug,' . $blog->id,
             'excerpt' => 'nullable|string|max:500',
-            'content_blocks' => 'nullable|json',
-            'cover_image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:5120',
+            'content_blocks' => 'nullable|string',
+            'cover_image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:5120',
+            'expo_image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:10240',
             'external_url' => 'nullable|url',
             'media' => 'nullable|array',
             'meta' => 'nullable|array',
@@ -345,15 +384,33 @@ class BlogController extends Controller
 
         // Handle cover image upload
         if ($request->hasFile('cover_image')) {
-            // Delete old image
             if ($blog->cover_image) {
                 Storage::disk('public')->delete($blog->cover_image);
             }
-
             $coverImage = $request->file('cover_image');
             $filename = time() . '_' . Str::random(10) . '.' . $coverImage->getClientOriginalExtension();
             $path = $coverImage->storeAs('blog-covers', $filename, 'public');
             $data['cover_image'] = $path;
+        }
+
+        // Handle expo image upload (WebP conversion only)
+        if ($request->hasFile('expo_image')) {
+            if ($blog->expo_image) {
+                Storage::disk('public')->delete($blog->expo_image);
+            }
+            if (class_exists('Intervention\\Image\\Facades\\Image')) {
+                $filename = time() . '_' . uniqid() . '.webp';
+                $image = Image::make($request->file('expo_image'))
+                    ->encode('webp', 85);
+                Storage::disk('public')->put('expo-images/' . $filename, $image);
+                $data['expo_image'] = 'expo-images/' . $filename;
+            } else {
+                // Fallback: store without conversion if Intervention Image not installed
+                $expoImage = $request->file('expo_image');
+                $filename = time() . '_' . uniqid() . '.' . $expoImage->getClientOriginalExtension();
+                $path = $expoImage->storeAs('expo-images', $filename, 'public');
+                $data['expo_image'] = $path;
+            }
         }
 
         // Auto-calculate reading time if content_blocks updated
@@ -382,6 +439,23 @@ class BlogController extends Controller
             'message' => 'Blog updated successfully',
             'blog' => $blog->load(['categories', 'tags'])
         ]);
+        
+        } catch (\Exception $e) {
+            \Log::error('Blog update failed', [
+                'blog_id' => $id,
+                'error' => $e->getMessage(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+                'trace' => $e->getTraceAsString()
+            ]);
+            
+            return response()->json([
+                'message' => 'Failed to update blog',
+                'error' => $e->getMessage(),
+                'file' => basename($e->getFile()),
+                'line' => $e->getLine()
+            ], 500);
+        }
     }
 
     /**
@@ -394,6 +468,11 @@ class BlogController extends Controller
         // Delete cover image
         if ($blog->cover_image) {
             Storage::disk('public')->delete($blog->cover_image);
+        }
+
+        // Delete expo image
+        if ($blog->expo_image) {
+            Storage::disk('public')->delete($blog->expo_image);
         }
 
         $blog->delete();

@@ -14,6 +14,7 @@ class Blog extends Model
         'title',
         'slug',
         'cover_image',
+        'expo_image',
         'excerpt',
         'content_blocks',
         'external_url',

@@ -136,7 +136,7 @@ class HomeCarController extends Controller
             );
 
             // 7. Latest Expo Events (blogs with expo category)
-            $expoEvents = \App\Models\Blog::select('id', 'title', 'slug', 'cover_image', 'excerpt', 'published_at', 'view_count')
+            $expoEvents = \App\Models\Blog::select('id', 'title', 'slug', 'cover_image', 'expo_image', 'excerpt', 'published_at', 'view_count')
                 ->with(['categories:id,name,slug'])
                 ->whereHas('categories', function ($query) {
                     $query->where('slug', 'expo')
@@ -147,13 +147,13 @@ class HomeCarController extends Controller
                 ->limit(6)
                 ->get()
                 ->map(function ($blog) {
+                    $imageToUse = $blog->expo_image ?: $blog->cover_image;
                     return [
                         'id' => $blog->id,
                         'title' => $blog->title,
                         'slug' => $blog->slug,
                         'excerpt' => $blog->excerpt ?: $blog->getExcerptOrContentAttribute(),
-                        'cover_image' => $blog->cover_image ? asset('storage/' . $blog->cover_image) : null,
-                        'image_url' => $blog->cover_image ? asset('storage/' . $blog->cover_image) : null,
+                        'cover_image' => $imageToUse ? asset('storage/' . $imageToUse) : null,
                         'published_at' => $blog->published_at?->format('M d, Y'),
                         'view_count' => $blog->view_count ?? 0,
                         'categories' => $blog->categories->map(fn($cat) => [
