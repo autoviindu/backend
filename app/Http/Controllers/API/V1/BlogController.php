@@ -38,7 +38,7 @@ class BlogController extends Controller
                     'user:id,name',
                     'categories:id,name,slug,color',
                     'tags:id,name,slug,color',
-                    'car:id,brand_id,model,brand',
+                    'car:id,brand_id,model',
                     'car.brandRelation:id,name'
                 ]);
             } catch (\Exception $e) {
@@ -599,7 +599,7 @@ class BlogController extends Controller
                     'user:id,name,email',
                     'categories:id,name,slug,color',
                     'tags:id,name,slug',
-                    'car:id,brand_id,model,manufacture_year,brand',
+                    'car:id,brand_id,model,manufacture_year',
                     'car.brandRelation:id,name'
                 ])
                 ->published();
