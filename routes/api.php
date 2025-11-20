@@ -31,6 +31,13 @@ use App\Http\Controllers\API\V1\SponsoredAdController;
 use App\Http\Controllers\API\V1\AccessoryCategoryController;
 use App\Http\Controllers\API\V1\AccessoryController;
 use App\Http\Controllers\API\V1\CarAccessoryController;
+use App\Http\Controllers\API\V1\InsuranceRequestController;
+use App\Http\Controllers\API\V1\MaintenanceRequestController;
+use App\Http\Controllers\API\V1\OtherServiceRequestController;
+use App\Http\Controllers\API\V1\PartsAccessoriesRequestController;
+use App\Http\Controllers\API\V1\VehicleController;
+use App\Http\Controllers\API\V1\Admin\ServiceRequestAdminController;
+use App\Http\Controllers\API\V1\VehicleFinanceRequestController;
 
 Route::prefix('v1')->group(function () {
     // Public brand endpoints (must be first to avoid JWT middleware)
@@ -46,12 +53,60 @@ Route::prefix('v1')->group(function () {
     Route::middleware(['jwt.auth', 'ability:view'])->group(function () {
         Route::get('/getAdminCarList', [AdminCarController::class, 'index']);
         Route::get('/users', [UserController::class, 'index']);
+        
+        // Admin Service Requests Management
+        Route::prefix('admin/service-requests')->group(function () {
+            Route::get('/', [ServiceRequestAdminController::class, 'getAllRequests']);
+            Route::get('/stats', [ServiceRequestAdminController::class, 'getStats']);
+            Route::get('/{id}', [ServiceRequestAdminController::class, 'show']);
+            Route::put('/{id}/status', [ServiceRequestAdminController::class, 'updateStatus']);
+            Route::post('/bulk-status', [ServiceRequestAdminController::class, 'bulkUpdateStatus']);
+            Route::delete('/{id}', [ServiceRequestAdminController::class, 'delete']);
+        });
     });
 
     // --- Premium Features (JWT + abilities) ---
 
 
     Route::middleware(['jwt.auth'])->group(function () {
+        // Vehicle Management
+        Route::apiResource('vehicles', VehicleController::class)->only(['index', 'store', 'show']);
+        
+        // Maintenance & Repairs Service Requests
+        Route::prefix('maintenance-requests')->group(function () {
+            Route::post('/', [MaintenanceRequestController::class, 'store']);
+            Route::get('/', [MaintenanceRequestController::class, 'index']);
+            Route::get('/{id}', [MaintenanceRequestController::class, 'show']);
+        });
+        
+        // Parts & Accessories Service Requests
+        Route::prefix('parts-requests')->group(function () {
+            Route::post('/', [PartsAccessoriesRequestController::class, 'store']);
+            Route::get('/', [PartsAccessoriesRequestController::class, 'index']);
+            Route::get('/{id}', [PartsAccessoriesRequestController::class, 'show']);
+        });
+        
+        // Insurance & Financing Service Requests
+        Route::prefix('insurance-requests')->group(function () {
+            Route::post('/', [InsuranceRequestController::class, 'store']);
+            Route::get('/', [InsuranceRequestController::class, 'index']);
+            Route::get('/{id}', [InsuranceRequestController::class, 'show']);
+        });
+        
+        // Other Services Requests
+        Route::prefix('other-service-requests')->group(function () {
+            Route::post('/', [OtherServiceRequestController::class, 'store']);
+            Route::get('/', [OtherServiceRequestController::class, 'index']);
+            Route::get('/{id}', [OtherServiceRequestController::class, 'show']);
+        });
+        
+        // Vehicle Finance Requests
+        Route::prefix('finance-requests')->group(function () {
+            Route::post('/', [VehicleFinanceRequestController::class, 'store']);
+            Route::get('/', [VehicleFinanceRequestController::class, 'index']);
+            Route::get('/{id}', [VehicleFinanceRequestController::class, 'show']);
+        });
+
         // User Profile Management Routes
         Route::prefix('profile')->group(function () {
             Route::get('/', [UserProfileController::class, 'getProfile']);
@@ -297,6 +352,9 @@ Route::prefix('v1')->group(function () {
     Route::get('/blogs', [BlogController::class, 'publicIndex'])->name('blogs.public');
     Route::get('/categories', [CategoryController::class, 'publicIndex'])->name('categories.public');
     Route::get('/tags', [BlogTagController::class, 'publicIndex'])->name('tags.public');
+    
+    // Public maintenance-related blogs
+    Route::get('/maintenance-and-repairs/blogs', [MaintenanceRequestController::class, 'getRelatedBlogs']);
     
     // Cars API endpoints - moved to v1 prefix to match frontend
     Route::get('/cars', [FilterController::class, 'GetFilteredCarsDetails']);
