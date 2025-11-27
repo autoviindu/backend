@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\MaintenanceRequestRequest;
 use App\Models\MaintenanceRequest;
 use App\Models\ServiceRequest;
+use App\Models\UserNotification;
 use App\Models\UserProfile;
 use App\Models\Vehicle;
 use Illuminate\Http\JsonResponse;
@@ -60,6 +61,19 @@ class MaintenanceRequestController extends Controller
                 'address' => $request->address,
                 'need_pickup_drop' => $request->need_pickup_drop ?? false,
                 'agreement_signed' => $request->agreement_signed
+            ]);
+
+            // Create notification
+            UserNotification::create([
+                'user_id' => auth('api')->id(),
+                'type' => 'service_request_submitted',
+                'title' => 'Maintenance Request Submitted',
+                'message' => 'Your maintenance request has been submitted successfully. We will contact you soon.',
+                'data' => [
+                    'service_type' => 'maintenance',
+                    'request_id' => $serviceRequest->id,
+                    'workshop_type' => $request->workshop_type,
+                ]
             ]);
 
             DB::commit();

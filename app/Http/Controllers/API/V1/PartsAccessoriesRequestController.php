@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\PartsAccessoriesRequestRequest;
 use App\Models\PartsAccessoriesRequest;
 use App\Models\ServiceRequest;
+use App\Models\UserNotification;
 use App\Models\UserProfile;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -51,6 +52,19 @@ class PartsAccessoriesRequestController extends Controller
                 'installation_required' => filter_var($request->installation_required, FILTER_VALIDATE_BOOLEAN),
                 'delivery_method' => $request->delivery_method,
                 'vehicle_photo' => $vehiclePhoto
+            ]);
+
+            // Create notification
+            UserNotification::create([
+                'user_id' => auth('api')->id(),
+                'type' => 'service_request_submitted',
+                'title' => 'Parts Request Submitted',
+                'message' => 'Your parts & accessories request has been submitted successfully. We will contact you soon.',
+                'data' => [
+                    'service_type' => 'parts',
+                    'request_id' => $serviceRequest->id,
+                    'item_type' => $request->item_type,
+                ]
             ]);
 
             DB::commit();

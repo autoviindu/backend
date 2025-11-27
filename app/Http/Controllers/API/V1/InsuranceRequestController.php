@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\InsuranceRequestRequest;
 use App\Models\InsuranceRequest;
 use App\Models\ServiceRequest;
+use App\Models\UserNotification;
 use App\Models\UserProfile;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -56,6 +57,19 @@ class InsuranceRequestController extends Controller
                 'compare_quotes' => filter_var($request->compare_quotes, FILTER_VALIDATE_BOOLEAN),
                 'preferred_start' => $request->preferred_start,
                 'documents' => $documents
+            ]);
+
+            // Create notification
+            UserNotification::create([
+                'user_id' => auth('api')->id(),
+                'type' => 'service_request_submitted',
+                'title' => 'Insurance Request Submitted',
+                'message' => 'Your insurance request has been submitted successfully. We will contact you soon with quotes.',
+                'data' => [
+                    'service_type' => 'insurance',
+                    'request_id' => $serviceRequest->id,
+                    'insurance_type' => $request->insurance_type,
+                ]
             ]);
 
             DB::commit();

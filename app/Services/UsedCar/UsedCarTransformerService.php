@@ -931,11 +931,15 @@ class UsedCarTransformerService
             ),
             'exterior_features' => $this->parseFeatureArray($features->exterior_features ?? []),
             'interior_features' => $this->parseFeatureArray($features->interior_features ?? []),
-            'performance_features' => array_merge(
+            'performance_features' => array_filter(array_merge(
                 $this->parseFeatureArray($features->adas_features ?? []),
                 $features->fuel_efficiency_city ? ["City: {$features->fuel_efficiency_city} km/l"] : [],
-                $features->fuel_efficiency_highway ? ["Highway: {$features->fuel_efficiency_highway} km/l"] : []
-            )
+                $features->fuel_efficiency_highway ? ["Highway: {$features->fuel_efficiency_highway} km/l"] : [],
+                $features->fuel_efficiency_combined ? ["Combined: {$features->fuel_efficiency_combined} km/l"] : [],
+                $features->acceleration_0_100 ? ["0-100 km/h: {$features->acceleration_0_100}s"] : [],
+                $features->top_speed ? ["Top Speed: {$features->top_speed} km/h"] : [],
+                $features->fuel_tank_capacity ? ["Fuel Tank: {$features->fuel_tank_capacity}L"] : []
+            ))
         ];
     }
 }

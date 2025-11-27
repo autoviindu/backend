@@ -177,59 +177,267 @@ class UsedCarController extends Controller
             'warranties'
         ])->findOrFail($id);
 
-        // Format car data for admin panel with proper structure
-        $formattedCar = $car->toArray();
+        // Format car data for admin panel with ALL fields
+        $formattedCar = [
+            // Basic Vehicle Identity
+            'id' => $car->id,
+            'vin' => $car->vin,
+            'stock_number' => $car->stock_number,
+            'brand_id' => $car->brand_id,
+            'model' => $car->model,
+            'variant' => $car->variant,
+            'trim_level' => $car->trim_level,
+            'slug' => $car->slug,
+            
+            // Year & Registration
+            'manufacture_year' => $car->manufacture_year,
+            'registration_year' => $car->registration_year,
+            'registration_province' => $car->registration_province,
+            'registration_number' => $car->registration_number,
+            
+            // Physical Characteristics
+            'exterior_color' => $car->exterior_color,
+            'interior_color' => $car->interior_color,
+            'body_type_id' => $car->body_type_id,
+            'drivetrain' => $car->drivetrain,
+            'transmission_type' => $car->transmission_type,
+            'transmission_details' => $car->transmission_details,
+            'fuel_type' => $car->fuel_type,
+            
+            // Engine Specifications
+            'engine_displacement' => $car->engine_displacement,
+            'engine_power_hp' => $car->engine_power_hp,
+            'engine_torque_nm' => $car->engine_torque_nm,
+            'engine_code' => $car->engine_code,
+            
+            // Condition & Usage
+            'odometer_reading' => $car->odometer_reading,
+            'odometer_unit' => $car->odometer_unit,
+            'odometer_verified' => $car->odometer_verified,
+            'number_of_owners' => $car->number_of_owners,
+            'ownership_type' => $car->ownership_type,
+            
+            // Vehicle History & Reports
+            'service_history' => $car->service_history,
+            'accident_history' => $car->accident_history,
+            'accident_free' => $car->accident_free,
+            'flood_damaged' => $car->flood_damaged,
+            'fire_damaged' => $car->fire_damaged,
+            'vehicle_history_report' => $car->vehicle_history_report,
+            'history_report_url' => $car->history_report_url,
+            'last_service_date' => $car->last_service_date,
+            'service_intervals_followed' => $car->service_intervals_followed,
+            
+            // Legal Documentation
+            'insurance_validity' => $car->insurance_validity,
+            'insurance_company' => $car->insurance_company,
+            'insurance_type' => $car->insurance_type,
+            'road_tax_validity' => $car->road_tax_validity,
+            'fitness_certificate_validity' => $car->fitness_certificate_validity,
+            'pollution_certificate_validity' => $car->pollution_certificate_validity,
+            'billbook_available' => $car->billbook_available,
+            'noc_available' => $car->noc_available,
+            'original_key_available' => $car->original_key_available,
+            'keys_count' => $car->keys_count,
+            
+            // Pricing & Market Analysis
+            'asking_price' => $car->asking_price,
+            'market_value' => $car->market_value,
+            'trade_in_value' => $car->trade_in_value,
+            'retail_value' => $car->retail_value,
+            'price_rating' => $car->price_rating,
+            'depreciation_rate' => $car->depreciation_rate,
+            'negotiable' => $car->negotiable,
+            'minimum_acceptable_price' => $car->minimum_acceptable_price,
+            'booking_amount' => $car->booking_amount,
+            
+            // Financing & Payment
+            'payment_mode' => $car->payment_mode,
+            'loan_available' => $car->loan_available,
+            'finance_partners' => $car->finance_partners,
+            'loan_amount' => $car->loan_amount,
+            'emi_starts_from' => $car->emi_starts_from,
+            'loan_tenure_max' => $car->loan_tenure_max,
+            'interest_rate_from' => $car->interest_rate_from,
+            'exchange_offer' => $car->exchange_offer,
+            'exchange_details' => $car->exchange_details,
+            'exchange_bonus' => $car->exchange_bonus,
+            
+            // Status & Timestamps
+            'status' => $car->status,
+            'created_at' => $car->created_at,
+            'updated_at' => $car->updated_at,
+            
+            // Computed fields
+            'deal_quality' => $car->deal_quality ?? 'Fair Deal',
+            'age_in_years' => now()->year - $car->manufacture_year,
+            'formatted_price' => 'NPR ' . number_format($car->asking_price),
+            'primary_image_url' => $car->primary_image_url,
+        ];
         
-        // Ensure brand structure is consistent
+        // Brand relationship
         $formattedCar['brand'] = $car->brandRelation ? [
             'id' => $car->brandRelation->id,
             'name' => $car->brandRelation->name,
             'logo_path' => $car->brandRelation->logo_path,
-        ] : [
-            'name' => 'Unknown Brand'
-        ];
+        ] : null;
         
-        // Ensure JSON fields are properly formatted for frontend
-        $formattedCar['accident_history'] = $car->accident_history;
-        $formattedCar['service_history'] = $car->service_history;
-        $formattedCar['finance_partners'] = $car->finance_partners;
+        // Body Type relationship
+        $formattedCar['body_type'] = $car->bodyType ? [
+            'id' => $car->bodyType->id,
+            'type' => $car->bodyType->type,
+        ] : null;
         
-        // Add computed fields for consistency
-        $formattedCar['deal_quality'] = $car->deal_quality ?? 'Fair Deal';
-        $formattedCar['age_in_years'] = now()->year - $car->manufacture_year;
-        $formattedCar['formatted_price'] = 'NPR ' . number_format($car->asking_price);
+        // Features relationship (with all fields)
+        $formattedCar['features'] = $car->features ? [
+            'id' => $car->features->id,
+            // Safety Features
+            'airbags' => $car->features->airbags,
+            'active_safety' => $car->features->active_safety,
+            'passive_safety' => $car->features->passive_safety,
+            'adas_features' => $car->features->adas_features,
+            'safety_rating' => $car->features->safety_rating,
+            // Comfort & Convenience
+            'ac_features' => $car->features->ac_features,
+            'seating_features' => $car->features->seating_features,
+            'interior_features' => $car->features->interior_features,
+            'exterior_features' => $car->features->exterior_features,
+            // Technology & Infotainment
+            'infotainment_system' => $car->features->infotainment_system,
+            'connectivity' => $car->features->connectivity,
+            'audio_system' => $car->features->audio_system,
+            'navigation_system' => $car->features->navigation_system,
+            // Performance & Efficiency
+            'fuel_efficiency_city' => $car->features->fuel_efficiency_city,
+            'fuel_efficiency_highway' => $car->features->fuel_efficiency_highway,
+            'fuel_efficiency_combined' => $car->features->fuel_efficiency_combined,
+            'fuel_tank_capacity' => $car->features->fuel_tank_capacity,
+            'acceleration_0_100' => $car->features->acceleration_0_100,
+            'top_speed' => $car->features->top_speed,
+        ] : null;
         
-        // Group media by type for easier frontend handling
-        if ($car->media) {
-            $groupedMedia = $car->media->groupBy('media_type');
-            $formattedCar['grouped_media'] = [
-                'photos' => $groupedMedia->get('photo', collect())->map(function($photo) {
-                    return [
-                        'id' => $photo->id,
-                        'url' => $photo->full_url,
-                        'file_path' => $photo->file_path,
-                        'title' => $photo->title,
-                        'view_angle' => $photo->view_angle,
-                        'is_primary' => $photo->is_primary,
-                        'sort_order' => $photo->sort_order,
-                        'file_size' => $photo->formatted_size,
-                        'dimensions' => $photo->width && $photo->height ? "{$photo->width}x{$photo->height}" : null,
-                    ];
-                })->values(),
-                'videos' => $groupedMedia->get('video', collect())->values(),
-                'documents' => $groupedMedia->get('document', collect())->values(),
+        // Seller relationship (with all fields)
+        $formattedCar['seller'] = $car->seller ? [
+            'id' => $car->seller->id,
+            'seller_type' => $car->seller->seller_type,
+            'business_name' => $car->seller->business_name,
+            'license_number' => $car->seller->license_number,
+            'business_address' => $car->seller->business_address,
+            'city' => $car->seller->city,
+            'state_province' => $car->seller->state_province,
+            'postal_code' => $car->seller->postal_code,
+            'country' => $car->seller->country,
+            'primary_contact_person' => $car->seller->primary_contact_person,
+            'primary_phone' => $car->seller->primary_phone,
+            'secondary_phone' => $car->seller->secondary_phone,
+            'email' => $car->seller->email,
+            'website' => $car->seller->website,
+            'whatsapp_number' => $car->seller->whatsapp_number,
+            'years_in_business' => $car->seller->years_in_business,
+            'total_inventory' => $car->seller->total_inventory,
+            'specializations' => $car->seller->specializations,
+            'certifications' => $car->seller->certifications,
+            'latitude' => $car->seller->latitude,
+            'longitude' => $car->seller->longitude,
+            'operating_hours' => $car->seller->operating_hours,
+            'showroom_visit_available' => $car->seller->showroom_visit_available,
+            'home_test_drive_available' => $car->seller->home_test_drive_available,
+            'delivery_available' => $car->seller->delivery_available,
+            'delivery_charges' => $car->seller->delivery_charges,
+            'delivery_radius_km' => $car->seller->delivery_radius_km,
+            'average_rating' => $car->seller->average_rating,
+            'total_reviews' => $car->seller->total_reviews,
+            'cars_sold_last_year' => $car->seller->cars_sold_last_year,
+            'verified_seller' => $car->seller->verified_seller,
+            'verified_at' => $car->seller->verified_at,
+        ] : null;
+        
+        // Inspections
+        $formattedCar['inspections'] = $car->inspections->map(function($inspection) {
+            return [
+                'id' => $inspection->id,
+                'inspection_type' => $inspection->inspection_type,
+                'inspector_name' => $inspection->inspector_name,
+                'inspector_certification' => $inspection->inspector_certification,
+                'inspection_date' => $inspection->inspection_date,
+                'inspection_report' => $inspection->inspection_report,
+                'inspection_report_url' => $inspection->inspection_report_url,
+                'overall_condition' => $inspection->overall_condition,
+                'exterior_condition' => $inspection->exterior_condition,
+                'interior_condition' => $inspection->interior_condition,
+                'engine_condition' => $inspection->engine_condition,
+                'transmission_condition' => $inspection->transmission_condition,
+                'suspension_condition' => $inspection->suspension_condition,
+                'brake_condition' => $inspection->brake_condition,
+                'tire_condition' => $inspection->tire_condition,
+                'exterior_issues' => $inspection->exterior_issues,
+                'interior_issues' => $inspection->interior_issues,
+                'mechanical_issues' => $inspection->mechanical_issues,
+                'electrical_issues' => $inspection->electrical_issues,
+                'immediate_repairs_needed' => $inspection->immediate_repairs_needed,
+                'upcoming_maintenance' => $inspection->upcoming_maintenance,
+                'estimated_repair_cost' => $inspection->estimated_repair_cost,
             ];
-            
-            // Separate exterior and interior photos
-            $photos = $groupedMedia->get('photo', collect());
-            $formattedCar['exterior_photos'] = $photos->filter(function($photo) {
-                return in_array($photo->view_angle, ['front', 'rear', 'side_left', 'side_right', 'wheel', 'other']);
-            })->values();
-            
-            $formattedCar['interior_photos'] = $photos->filter(function($photo) {
-                return in_array($photo->view_angle, ['interior', 'dashboard', 'trunk']);
-            })->values();
-        }
+        });
+        
+        // Warranties
+        $formattedCar['warranties'] = $car->warranties->map(function($warranty) {
+            return [
+                'id' => $warranty->id,
+                'warranty_type' => $warranty->warranty_type,
+                'warranty_provider' => $warranty->warranty_provider,
+                'warranty_duration_months' => $warranty->warranty_duration_months,
+                'warranty_mileage_limit' => $warranty->warranty_mileage_limit,
+                'warranty_coverage' => $warranty->warranty_coverage,
+                'warranty_exclusions' => $warranty->warranty_exclusions,
+                'transferable' => $warranty->transferable,
+                'warranty_cost' => $warranty->warranty_cost,
+                'warranty_start_date' => $warranty->warranty_start_date,
+                'warranty_end_date' => $warranty->warranty_end_date,
+                'free_service_available' => $warranty->free_service_available,
+                'free_service_count' => $warranty->free_service_count,
+                'free_service_duration_months' => $warranty->free_service_duration_months,
+                'service_package_details' => $warranty->service_package_details,
+                'return_policy_available' => $warranty->return_policy_available,
+                'return_period_days' => $warranty->return_period_days,
+                'return_conditions' => $warranty->return_conditions,
+            ];
+        });
+        
+        // Media - Group by type
+        $groupedMedia = $car->media->groupBy('media_type');
+        $formattedCar['media'] = $car->media->map(function($media) {
+            return [
+                'id' => $media->id,
+                'media_type' => $media->media_type,
+                'file_path' => $media->file_path,
+                'file_name' => $media->file_name,
+                'file_type' => $media->file_type,
+                'file_size' => $media->file_size,
+                'title' => $media->title,
+                'description' => $media->description,
+                'view_angle' => $media->view_angle,
+                'is_primary' => $media->is_primary,
+                'sort_order' => $media->sort_order,
+                'width' => $media->width,
+                'height' => $media->height,
+                'url' => $media->full_url ?? asset('storage/' . $media->file_path),
+            ];
+        });
+        
+        $formattedCar['photos'] = $groupedMedia->get('photo', collect())->values();
+        $formattedCar['videos'] = $groupedMedia->get('video', collect())->values();
+        $formattedCar['documents'] = $groupedMedia->get('document', collect())->values();
+        
+        // Separate exterior and interior photos
+        $photos = $groupedMedia->get('photo', collect());
+        $formattedCar['exterior_photos'] = $photos->filter(function($photo) {
+            return in_array($photo->view_angle, ['front', 'rear', 'side_left', 'side_right', 'wheel', 'other']);
+        })->values();
+        
+        $formattedCar['interior_photos'] = $photos->filter(function($photo) {
+            return in_array($photo->view_angle, ['interior', 'dashboard', 'trunk']);
+        })->values();
 
         return response()->json([
             'success' => true,

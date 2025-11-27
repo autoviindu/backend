@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\OtherServiceRequestRequest;
 use App\Models\OtherServiceRequest;
 use App\Models\ServiceRequest;
+use App\Models\UserNotification;
 use App\Models\UserProfile;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -50,6 +51,19 @@ class OtherServiceRequestController extends Controller
                 'province' => $request->province,
                 'need_appointment' => $request->need_appointment ?? false,
                 'pickup_required' => $request->pickup_required ?? false
+            ]);
+
+            // Create notification
+            UserNotification::create([
+                'user_id' => auth('api')->id(),
+                'type' => 'service_request_submitted',
+                'title' => 'Service Request Submitted',
+                'message' => 'Your service request has been submitted successfully. We will contact you soon.',
+                'data' => [
+                    'service_type' => 'other',
+                    'request_id' => $serviceRequest->id,
+                    'service_category' => $request->service_category,
+                ]
             ]);
 
             DB::commit();

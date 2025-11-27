@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\VehicleFinanceRequestRequest;
 use App\Models\VehicleFinanceRequest;
 use App\Models\ServiceRequest;
+use App\Models\UserNotification;
 use App\Models\UserProfile;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -59,6 +60,20 @@ class VehicleFinanceRequestController extends Controller
                 'interest_type' => $request->interest_type,
                 'need_insurance_bundle' => filter_var($request->need_insurance_bundle, FILTER_VALIDATE_BOOLEAN),
                 'documents' => $documents
+            ]);
+
+            // Create notification
+            UserNotification::create([
+                'user_id' => auth('api')->id(),
+                'type' => 'service_request_submitted',
+                'title' => 'Finance Request Submitted',
+                'message' => 'Your vehicle finance request has been submitted successfully. Our team will review and contact you soon.',
+                'data' => [
+                    'service_type' => 'finance',
+                    'request_id' => $serviceRequest->id,
+                    'finance_type' => $request->finance_type,
+                    'loan_amount' => $request->desired_loan_amount,
+                ]
             ]);
 
             DB::commit();

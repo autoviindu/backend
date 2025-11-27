@@ -26,6 +26,11 @@ class CheckDotmAccess
             ], 401);
         }
 
+        // Admin and superadmin always have access
+        if ($user->is_admin || in_array($user->primaryRole(), ['admin', 'superadmin'])) {
+            return $next($request);
+        }
+
         $userAbilities = $user->allRoleAbilities() ?? [];
         $userRole = $user->primaryRole();
 
