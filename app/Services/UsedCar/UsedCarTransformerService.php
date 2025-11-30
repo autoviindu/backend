@@ -152,6 +152,10 @@ class UsedCarTransformerService
             'engine_power_hp' => $car->engine_power_hp,
             'engine_torque_nm' => $car->engine_torque_nm,
             'engine_code' => $car->engine_code,
+            'acceleration_0_100' => $car->features->acceleration_0_100 ?? null,
+            'top_speed' => $car->features->top_speed ?? null,
+            'acceleration_0_100' => $car->features->acceleration_0_100 ?? null,
+            'top_speed' => $car->features->top_speed ?? null,
             
             // Condition & Usage
             'odometer_reading' => $car->odometer_reading,
@@ -943,3 +947,4 @@ class UsedCarTransformerService
         ];
     }
 }
+
