@@ -17,7 +17,7 @@ return new class extends Migration
 
             // Essential fields
             $table->string('battery_type'); // e.g., Lithium-ion, LFP, NMC
-            $table->float('battery_capacity_kwh'); // e.g., 39.2
+            $table->decimal('battery_capacity_kwh', 8, 2); // e.g., 39.2, max 999999.99
             $table->integer('certified_range_km'); // e.g., ARAI/WLTP/EPA range
             $table->integer('real_world_range_km'); // Approximate real-world range
 

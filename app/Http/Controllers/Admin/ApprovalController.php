@@ -79,7 +79,7 @@ class ApprovalController extends Controller
                     'per_page' => $approvals->perPage(),
                     'total' => $approvals->total(),
                 ],
-                'stats' => $this->getCachedApprovalStats()
+                'stats' => $this->getApprovalStats()
             ]);
         });
     }
