@@ -564,9 +564,7 @@ class FilterController extends Controller
                 $q->where('model', 'like', "%{$search}%")
                   ->orWhereHas('brandRelation', function ($br) use ($search) {
                       $br->where('name', 'like', "%{$search}%");
-                  })
-                  ->orWhere('model', 'like', "%{$search}%")
-                  ->orWhere('manufacture_company', 'like', "%{$search}%");
+                  });
             });
         }
         
