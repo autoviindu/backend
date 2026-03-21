@@ -1,0 +1,479 @@
+{
+  "info": {
+    "name": "Siddhii Vehicles API",
+    "description": "Complete API collection for Siddhii Vehicles platform",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "version": "1.2.0"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8000/api/v1",
+      "type": "string"
+    },
+    {
+      "key": "token",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Authentication",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/register",
+              "host": ["{{base_url}}"],
+              "path": ["register"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"John Doe\",\n  \"email\": \"john.doe@example.com\",\n  \"username\": \"johndoe\",\n  \"password\": \"SecurePass123!\",\n  \"password_confirmation\": \"SecurePass123!\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.environment.set(\"token\", jsonData.data.access_token);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/login",
+              "host": ["{{base_url}}"],
+              "path": ["login"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"john.doe@example.com\",\n  \"password\": \"SecurePass123!\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Get User Profile",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/user",
+              "host": ["{{base_url}}"],
+              "path": ["user"]
+            }
+          }
+        },
+        {
+          "name": "Verify Email",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/verify-email",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "verify-email"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"john.doe@example.com\",\n  \"otp\": \"123456\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Vehicles",
+      "item": [
+        {
+          "name": "Add Vehicle",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/vehicles",
+              "host": ["{{base_url}}"],
+              "path": ["vehicles"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"brand\": \"Toyota\",\n  \"model\": \"Camry\",\n  \"year\": 2023,\n  \"fuel_type\": \"hybrid\",\n  \"registration_number\": \"ABC-1234\"\n}"
+            }
+          }
+        },
+        {
+          "name": "List Vehicles",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/vehicles",
+              "host": ["{{base_url}}"],
+              "path": ["vehicles"]
+            }
+          }
+        },
+        {
+          "name": "Get Vehicle Details",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/vehicles/1",
+              "host": ["{{base_url}}"],
+              "path": ["vehicles", "1"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Service Requests",
+      "item": [
+        {
+          "name": "Maintenance Request",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/maintenance-requests",
+              "host": ["{{base_url}}"],
+              "path": ["maintenance-requests"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vehicle_id\": 1,\n  \"full_name\": \"John Doe\",\n  \"phone\": \"+1234567890\",\n  \"email\": \"john@example.com\",\n  \"address\": \"123 Main Street\",\n  \"workshop_type\": \"authorized\",\n  \"service_category\": \"general\",\n  \"preferred_contact\": \"phone\",\n  \"agreement_signed\": true\n}"
+            }
+          }
+        },
+        {
+          "name": "List Maintenance Requests",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/maintenance-requests",
+              "host": ["{{base_url}}"],
+              "path": ["maintenance-requests"]
+            }
+          }
+        },
+        {
+          "name": "Parts Request",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/parts-requests",
+              "host": ["{{base_url}}"],
+              "path": ["parts-requests"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vehicle_id\": 1,\n  \"full_name\": \"John Doe\",\n  \"phone\": \"+1234567890\",\n  \"email\": \"john@example.com\",\n  \"address\": \"123 Main Street\",\n  \"part_type\": \"genuine\",\n  \"part_category\": \"engine\",\n  \"part_name\": \"Oil Filter\",\n  \"quantity\": 2,\n  \"delivery_method\": \"pickup\",\n  \"preferred_contact\": \"phone\",\n  \"agreement_signed\": true\n}"
+            }
+          }
+        },
+        {
+          "name": "Insurance Request",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/insurance-requests",
+              "host": ["{{base_url}}"],
+              "path": ["insurance-requests"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vehicle_id\": 1,\n  \"full_name\": \"John Doe\",\n  \"phone\": \"+1234567890\",\n  \"email\": \"john@example.com\",\n  \"address\": \"123 Main Street\",\n  \"insurance_type\": \"comprehensive\",\n  \"coverage_amount\": 50000,\n  \"preferred_contact\": \"email\",\n  \"agreement_signed\": true\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "New Cars",
+      "item": [
+        {
+          "name": "Home Data",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/home-data",
+              "host": ["{{base_url}}"],
+              "path": ["home-data"]
+            }
+          }
+        },
+        {
+          "name": "Get Car List",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/getCarList",
+              "host": ["{{base_url}}"],
+              "path": ["getCarList"]
+            }
+          }
+        },
+        {
+          "name": "Get Car Details",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/new-car/toyota/camry",
+              "host": ["{{base_url}}"],
+              "path": ["new-car", "toyota", "camry"]
+            }
+          }
+        },
+        {
+          "name": "Compare Cars",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/compare-cars",
+              "host": ["{{base_url}}"],
+              "path": ["compare-cars"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"car_ids\": [1, 2, 3]\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Used Cars",
+      "item": [
+        {
+          "name": "List Used Cars",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/used-cars?page=1&per_page=15",
+              "host": ["{{base_url}}"],
+              "path": ["used-cars"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "per_page",
+                  "value": "15"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Used Car Details",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/used-cars/toyota-camry-2023",
+              "host": ["{{base_url}}"],
+              "path": ["used-cars", "toyota-camry-2023"]
+            }
+          }
+        },
+        {
+          "name": "Featured Used Cars",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/used-cars/featured",
+              "host": ["{{base_url}}"],
+              "path": ["used-cars", "featured"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Blogs",
+      "item": [
+        {
+          "name": "List Blogs",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/blogs",
+              "host": ["{{base_url}}"],
+              "path": ["blogs"]
+            }
+          }
+        },
+        {
+          "name": "Get Blog",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/blog/blog-slug",
+              "host": ["{{base_url}}"],
+              "path": ["blog", "blog-slug"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin",
+      "item": [
+        {
+          "name": "Service Requests Stats",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/admin/service-requests/stats",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "service-requests", "stats"]
+            }
+          }
+        },
+        {
+          "name": "List All Service Requests",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/admin/service-requests",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "service-requests"]
+            }
+          }
+        },
+        {
+          "name": "Update Request Status",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/admin/service-requests/1/status",
+              "host": ["{{base_url}}"],
+              "path": ["admin", "service-requests", "1", "status"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"in_progress\",\n  \"admin_notes\": \"Assigned to technician\"\n}"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
