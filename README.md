@@ -308,26 +308,6 @@ siddhii-vehicles/
 - Add PHPDoc comments
 - Update API documentation
 
----
-
-## 📞 Support & Contact
-
-### Documentation
-- **Main Documentation**: [docs/README.md](./docs/README.md)
-- **Getting Started**: [docs/GETTING-STARTED.md](./docs/GETTING-STARTED.md)
-- **API Reference**: [docs/API-QUICK-REFERENCE.md](./docs/API-QUICK-REFERENCE.md)
-
-### Support Channels
-- **Technical Support**: tech@siddhiivehicles.com
-- **API Support**: api-support@siddhiivehicles.com
-- **Documentation**: docs@siddhiivehicles.com
-
-### Resources
-- **API Documentation**: https://docs.siddhiivehicles.com
-- **Status Page**: https://status.siddhiivehicles.com
-- **Developer Portal**: https://developers.siddhiivehicles.com
-
----
 
 ## 📄 License
 
